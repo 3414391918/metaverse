@@ -3,14 +3,14 @@ import type { LongBookLifecycleCoordinatorOptions } from "./longBookLifecycleTyp
 
 interface Options extends Pick<
   LongBookLifecycleCoordinatorOptions,
-  "api" | "state" | "session" | "workflow" | "catalog" | "notifications"
+  "api" | "state" | "session" | "catalog" | "notifications"
 > {
   isDisposed(): boolean;
   runTracked(task: () => Promise<void>): Promise<void>;
 }
 
 export function useLongConflictResolution(options: Options) {
-  const { state, notifications, session, workflow, catalog } = options;
+  const { state, notifications, session, catalog } = options;
   return async (bookId: string): Promise<void> => {
     if (
       options.isDisposed() ||
@@ -25,7 +25,6 @@ export function useLongConflictResolution(options: Options) {
     await options.runTracked(async () => {
       let resolved = false;
       try {
-        await workflow.stopBookAgentRuns(bookId);
         if (options.isDisposed()) return;
         session.invalidateWorkspaceRefresh(bookId);
         // Saving first would hit the same blocked recovery and make this

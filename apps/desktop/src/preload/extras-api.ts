@@ -4,60 +4,16 @@ import {
   APP_ALERT_GET_CHANNEL,
   AppAlertDesktopRevisionSchema,
   AppAlertSnapshotSchema,
-  RendererStateKeySchema,
-  RendererStateLoadResultSchema,
-  RendererStateMutationResultSchema,
   UPDATE_CHECK_CHANNEL,
   UPDATE_DOWNLOAD_CHANNEL,
   UPDATE_GET_STATE_CHANNEL,
   UPDATE_INSTALL_CHANNEL,
   UPDATE_STATE_EVENT_CHANNEL,
   UpdateStateSchema,
-  createEnvelope,
   type AppAlertSnapshot,
   type DeepWriteApi,
   type UpdateState
 } from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
-export async function loadConversationPersistence(
-  rawKey: string
-): Promise<unknown | undefined> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_load");
-  const result = RendererStateLoadResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("rendererState.load", { key }, { id, correlationId: id })
-    )
-  );
-  return result.found ? result.value : undefined;
-}
-export async function saveConversationPersistence(
-  rawKey: string,
-  value: unknown
-): Promise<void> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_save");
-  RendererStateMutationResultSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "rendererState.save",
-        { key, value },
-        { id, correlationId: id }
-      )
-    )
-  );
-}
-export async function removeConversationPersistence(
-  rawKey: string
-): Promise<void> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_remove");
-  RendererStateMutationResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("rendererState.remove", { key }, { id, correlationId: id })
-    )
-  );
-}
 export async function getUpdateState(): Promise<UpdateState> {
   return UpdateStateSchema.parse(
     await ipcRenderer.invoke(UPDATE_GET_STATE_CHANNEL)

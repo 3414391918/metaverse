@@ -56,6 +56,16 @@ describe("chapter visual segments", () => {
       source: ""
     });
   });
+  it("renders an inline dialogue without losing adjacent text", () => {
+    const content = "甲「你好」!audio[](audio/dialogue.mp3)乙";
+    const parts = splitChapterVisualSegments(
+      content,
+      (source) => "deepwrite-image://book/test/" + source
+    );
+    expect(parts.map((part) => part.kind)).toEqual(["text", "audio", "text"]);
+    expect(parts.map((part) => part.source).join("")).toBe(content);
+  });
+
   it("keeps video references at their exact source offsets", () => {
     const source = "开头\n\n!video[](videos/001.mp4)\n\n结尾";
     const parts = splitChapterVisualSegments(source, (value) =>

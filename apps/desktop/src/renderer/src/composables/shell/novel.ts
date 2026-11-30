@@ -2,8 +2,7 @@ import type { ShellRuntimePorts } from "./runtimePorts";
 import type { NovelRuntime } from "./novel.types";
 import { deferShellAction } from "./deferShellAction";
 import { useLongLedgerCommitDeletionCoordinator } from "../../composables/useLongLedgerCommitDeletionCoordinator";
-import { useLongWorkspacePresentationCoordinator } from "../../composables/useLongWorkspacePresentationCoordinator";
-import { useLongProposalRuntimeCoordinator } from "../../composables/useLongProposalRuntimeCoordinator";
+import { computed } from "vue";
 import {
   useLongWorkspaceSessionCoordinator,
   type LongWorkspaceEditorPort
@@ -13,96 +12,13 @@ import { resolveLongWorkspaceApi } from "../../types/longWorkspace";
 
 /** novel assembly for the novel and library workspace. */
 export function useShellNovel(ports: ShellRuntimePorts): NovelRuntime {
-  const longWorkspacePresentation = useLongWorkspacePresentationCoordinator({
-    isLongWorkspaceActive: ports.features.isLongWorkspaceActive,
-    long: {
-      activeBookId: ports.state.activeLongBookId,
-      activeBookSummary: ports.state.activeLongBookSummary,
-      workspaceIndex: ports.state.activeLongWorkspaceIndex,
-      selection: ports.state.activeLongSelection,
-      fileContext: ports.state.activeLongFileContext,
-      contextReady: ports.state.activeLongWorkspaceContextReady,
-      agentSettings: ports.state.longAgentSettings,
-      refreshStatus: ports.state.activeLongWorkspaceRefreshStatus,
-      sendPreflightPending: ports.state.longSendPreflightPending,
-      proposalApprovalPending: ports.state.longProposalApprovalPending
-    },
-    catalog: {
-      documents: ports.state.documents
-    },
-    conversations: {
-      controllers: ports.state.conversationControllers,
-      scopesByKey: ports.state.conversationScopesByKey
-    },
-    edits: {
-      acceptingDocumentIds: ports.state.acceptingAgentEditDocumentIds,
-      acceptingWorkspaceIds: ports.state.acceptingAgentEditWorkspaceIds,
-      savingDocumentIds: ports.editor.savingDocumentIds
-    }
-  });
-
-  const {
-    activeLongRoot,
-    activeLongAgentProfile,
-    activeLongRuntimeContext,
-    longEditorLocked,
-    longEditorLockedReason,
-    editorLocked,
-    editorLockedLabel,
-    editorSaving,
-    buildLongLibraryAttachmentsForProfile,
-    filterLongReadableAttachmentsForProfile,
-    longCatalogContextDocuments,
-    documentHasWriteBarrier
-  } = longWorkspacePresentation;
-
-  ports.state.documentHasAgentRunWriteBarrier = documentHasWriteBarrier;
-
-  const {
-    workspaceProposals: longWorkspaceProposals,
-    activeConversationProposalItems: activeLongConversationProposalItems,
-    conversationKey: longConversationKey,
-    conversationForProposalEvent: longConversationForProposalEvent,
-    refreshWorkspaceAfterProposal: refreshLongProposalWorkspace,
-    stopBookAgentRuns: stopLongBookAgentRuns,
-    disposeBookProposalState: disposeLongBookProposalState,
-    disposeBookConversations: disposeLongBookConversations,
-    approveProposal: approveLongProposal,
-    rejectProposal: rejectLongProposal,
-    retryProposalPreview: retryLongProposalPreview,
-    locateAcceptedProposal: locateAcceptedLongProposal,
-    dispose: disposeLongProposalRuntime
-  } = useLongProposalRuntimeCoordinator({
-    state: {
-      activeBookId: ports.state.activeLongBookId,
-      activeBookSummary: ports.state.activeLongBookSummary,
-      workspaceIndex: ports.state.activeLongWorkspaceIndex,
-      proposalApprovalPending: ports.state.longProposalApprovalPending
-    },
-    api: resolveLongWorkspaceApi,
-    conversations: {
-      byKey: ports.state.conversations,
-      remove: (key, options) =>
-        ports.state.conversationStore.removeController(key, options),
-      active: () => ports.conversations.activeLongConversation.value
-    },
-    workspace: {
-      saveActiveEditorChanges: () => saveActiveLongEditorChanges(),
-      refreshActiveWorkspace: (bookId) => refreshActiveLongWorkspace(bookId),
-      refreshBookList: () => loadLongBookList({ force: true })
-    },
-    removeAgentRunPreferences: deferShellAction(
-      () => ports.conversations.removeAgentRunPreferences
-    ),
-    navigateToAcceptedProposal: async (item) => {
-      const { resolveLongProposalApprovalTarget } =
-        await import("../../utils/approvalNavigation");
-      return ports.resources.navigateToApprovalTarget(
-        resolveLongProposalApprovalTarget(item)
-      );
-    },
-    notifications: uiMessage
-  });
+  const activeLongRoot = computed(
+    () => ports.state.activeLongSelection.value?.root ?? "worldbuilding"
+  );
+  const longEditorLocked = computed(() =>
+    Boolean(ports.state.activeLongWorkspaceRefreshStatus.value?.pending)
+  );
+  const longEditorLockedReason = "正在同步小说工作区，编辑暂时锁定";
 
   const {
     editor: longWorkspaceEditor,
@@ -138,9 +54,6 @@ export function useShellNovel(ports: ShellRuntimePorts): NovelRuntime {
     },
     api: resolveLongWorkspaceApi,
     isWorkspaceActive: () => ports.features.isLongWorkspaceActive.value,
-    prepareOpenDependencies: async () => undefined,
-    activateProposalBook: (bookId) =>
-      longWorkspaceProposals.activateBook(bookId),
     synchronizeSelectedResourceForLayout: deferShellAction(
       () => ports.tree.synchronizeSelectedLongResourceForLayout
     ),
@@ -182,31 +95,9 @@ export function useShellNovel(ports: ShellRuntimePorts): NovelRuntime {
     longWorkspaceEditor.value = port;
   }
   return {
-    longWorkspacePresentation,
     activeLongRoot,
-    activeLongAgentProfile,
-    activeLongRuntimeContext,
     longEditorLocked,
     longEditorLockedReason,
-    editorLocked,
-    editorLockedLabel,
-    editorSaving,
-    buildLongLibraryAttachmentsForProfile,
-    filterLongReadableAttachmentsForProfile,
-    longCatalogContextDocuments,
-    longWorkspaceProposals,
-    activeLongConversationProposalItems,
-    longConversationKey,
-    longConversationForProposalEvent,
-    refreshLongProposalWorkspace,
-    stopLongBookAgentRuns,
-    disposeLongBookProposalState,
-    disposeLongBookConversations,
-    approveLongProposal,
-    rejectLongProposal,
-    retryLongProposalPreview,
-    locateAcceptedLongProposal,
-    disposeLongProposalRuntime,
     longWorkspaceEditor,
     loadLongBookList,
     saveActiveLongEditorChanges,

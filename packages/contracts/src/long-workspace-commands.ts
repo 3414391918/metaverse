@@ -1,5 +1,6 @@
 import { LongCharacterProfileCommandSchemas } from "./long-character-profile-commands";
 import { LongChapterImageCommandSchemas } from "./long-chapter-image";
+import { LongChapterAudioCommandSchemas } from "./long-chapter-audio";
 import { LongChapterVideoCommandSchemas } from "./long-chapter-video";
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
@@ -190,6 +191,7 @@ export const LongDeleteLedgerCommitCommandEnvelopeSchema =
   });
 export const LongWorkspaceCommandSchemas = [
   ...LongChapterImageCommandSchemas,
+  ...LongChapterAudioCommandSchemas,
   ...LongChapterVideoCommandSchemas,
   ...LongCharacterProfileCommandSchemas,
   LongResolveConflictsCommandEnvelopeSchema,

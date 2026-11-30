@@ -178,8 +178,6 @@ function createHarness(
   const options: WorkspaceResourceCoordinatorOptions = {
     state: {
       selectedResourceId,
-      pendingEditorReferences: ref([]),
-      editorReferenceNavigation: ref(),
       documents,
       editorDrafts: ref({})
     },
@@ -251,7 +249,7 @@ describe("useWorkspaceResourceCoordinator", () => {
     harness.options.state.editorDrafts.value = {
       "document-a": { title: "未保存标题", content: "未保存正文", dirty: true }
     };
-    expect(harness.coordinator.activeAgentDocument.value).toMatchObject({
+    expect(harness.coordinator.activeDocument.value).toMatchObject({
       id: "document-a",
       title: "未保存标题",
       content: "未保存正文"
@@ -262,9 +260,7 @@ describe("useWorkspaceResourceCoordinator", () => {
     });
     harness.options.state.editorDrafts.value["document-a"]!.content =
       "继续编辑";
-    expect(harness.coordinator.activeAgentDocument.value.content).toBe(
-      "继续编辑"
-    );
+    expect(harness.coordinator.activeDocument.value.content).toBe("继续编辑");
     harness.coordinator.dispose();
   });
 

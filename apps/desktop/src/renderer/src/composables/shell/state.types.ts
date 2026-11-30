@@ -1,19 +1,15 @@
 import { storeToRefs } from "pinia";
 import { useDraftRecoveryPersistence } from "../../composables/useDraftRecoveryPersistence";
-import type { EditorTextReferenceNavigation } from "../../types/conversation";
 import type {
   EditorDraftState,
   WorkspaceDocument
 } from "../../types/workspace";
-import { createConversationPersistenceAdapter } from "../../utils/conversationPersistence";
 import { loadGeneralPreferences } from "../../utils/generalPreferences";
 import { useLayoutStore } from "../../stores/layoutStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useCatalogIndexStore } from "../../stores/catalogIndexStore";
-import { useConversationStore } from "../../stores/conversationStore";
 import { useLongWorkspaceStore } from "../../stores/longWorkspaceStore";
 export interface StateRuntime {
-  ownsConversationStore: () => boolean;
   layoutStore: ReturnType<typeof useLayoutStore>;
   currentView: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLayoutStore>>
@@ -80,12 +76,6 @@ export interface StateRuntime {
     typeof storeToRefs<ReturnType<typeof useSettingsStore>>
   >["libraryAgentSettings"];
   legacyGeneralPreferences: ReturnType<typeof loadGeneralPreferences>;
-  editorReferenceNavigation: import("vue").Ref<
-    EditorTextReferenceNavigation | undefined,
-    EditorTextReferenceNavigation | undefined
-  >;
-  acceptingAgentEditDocumentIds: import("vue").Ref<Set<string>>;
-  acceptingAgentEditWorkspaceIds: import("vue").Ref<Set<string>>;
   catalogIndexStore: ReturnType<typeof useCatalogIndexStore>;
   catalogSnapshot: ReturnType<
     typeof storeToRefs<ReturnType<typeof useCatalogIndexStore>>
@@ -96,7 +86,6 @@ export interface StateRuntime {
   catalogLoading: ReturnType<
     typeof storeToRefs<ReturnType<typeof useCatalogIndexStore>>
   >["snapshotLoading"];
-  documentHasAgentRunWriteBarrier: (_document: WorkspaceDocument) => boolean;
   catalogMutationPending: import("vue").Ref<boolean, boolean>;
   createBookDialogOpen: import("vue").Ref<boolean, boolean>;
   bookTransferDialogMode: import("vue").Ref<
@@ -137,15 +126,9 @@ export interface StateRuntime {
   longWorkspaceLoading: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
   >["workspaceLoading"];
-  longSendPreflightPending: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
-  >["sendPreflightPending"];
   longMutationPending: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
   >["mutationPending"];
-  longProposalApprovalPending: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
-  >["proposalApprovalPending"];
   longStructureDialogOpen: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
   >["structureDialogOpen"];
@@ -206,34 +189,12 @@ export interface StateRuntime {
   longBookRemovalDialog: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
   >["bookRemovalTarget"];
-  conversationStore: ReturnType<typeof useConversationStore>;
-  conversationControllers: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useConversationStore>>
-  >["controllers"];
-  conversationScopesByKey: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useConversationStore>>
-  >["scopesByKey"];
-  controllerRegistryRevision: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useConversationStore>>
-  >["controllerRegistryRevision"];
-  conversations: ReturnType<
-    typeof storeToRefs<ReturnType<typeof useConversationStore>>
-  >["controllers"]["value"];
-  conversationPersistenceAdapter: ReturnType<
-    typeof createConversationPersistenceAdapter
-  >;
-  handledWorkspaceMutationEventIds: Set<string>;
-  hasDesktopRuntime: import("vue").ComputedRef<boolean>;
-  proposalEditQueueBridge: { hasQueued: () => boolean };
   settingsInitialCategory: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLayoutStore>>
   >["settingsInitialCategory"];
   modelSettings: ReturnType<
     typeof storeToRefs<ReturnType<typeof useSettingsStore>>
   >["modelSettings"];
-  pendingEditorReferences: import("vue").Ref<
-    import("../../types/conversation").EditorTextReference[]
-  >;
   longCatalogDiagnostics: ReturnType<
     typeof storeToRefs<ReturnType<typeof useLongWorkspaceStore>>
   >["longCatalogDiagnostics"];

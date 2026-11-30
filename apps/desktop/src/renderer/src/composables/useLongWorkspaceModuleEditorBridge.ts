@@ -3,11 +3,9 @@ import {
   isLongWorkspaceEditorPort,
   type LongWorkspaceEditorPort
 } from "./useLongWorkspaceSessionCoordinator";
-import type { EditorTextReference } from "../types/conversation";
 
 export function useLongWorkspaceModuleEditorBridge(options: {
   publish(port: LongWorkspaceEditorPort | null): void;
-  warn(message: string): void;
 }) {
   let currentEditorPort: LongWorkspaceEditorPort | null = null;
 
@@ -20,13 +18,6 @@ export function useLongWorkspaceModuleEditorBridge(options: {
     options.publish(nextPort);
   }
 
-  async function locateEditorReference(
-    reference: EditorTextReference
-  ): Promise<void> {
-    if (await currentEditorPort?.locateEditorReference(reference)) return;
-    options.warn("引用的小说文本已不在当前编辑区，请重新选择后插入");
-  }
-
   onBeforeUnmount(() => {
     if (!currentEditorPort) return;
     currentEditorPort = null;
@@ -34,7 +25,6 @@ export function useLongWorkspaceModuleEditorBridge(options: {
   });
 
   return {
-    captureEditorPort,
-    locateEditorReference
+    captureEditorPort
   };
 }

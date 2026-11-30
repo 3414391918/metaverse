@@ -3,51 +3,10 @@ import type { LifecycleRuntime } from "./lifecycle.types";
 import { deferShellAction } from "./deferShellAction";
 import { useWorkspaceWindowMenus } from "../../composables/useWorkspaceWindowMenus";
 import { onBeforeUnmount, onMounted, watch } from "vue";
-import { registerWorkspaceSystemEventRoutes } from "../../events/registerWorkspaceSystemEventRoutes";
-import { systemEventCenter } from "../../events/systemEventCenter";
 import { useWorkspaceLifecycleCoordinator } from "../../composables/useWorkspaceLifecycleCoordinator";
 
 /** lifecycle assembly for the novel and library workspace. */
 export function useShellLifecycle(ports: ShellRuntimePorts): LifecycleRuntime {
-  function startWorkspaceSystemEvents(): () => void {
-    const removeRoutes = registerWorkspaceSystemEventRoutes(systemEventCenter, {
-      stageLongPlotDesignEditProposal: deferShellAction(
-        () => ports.proposals.stageLongPlotDesignEditProposal
-      ),
-      stageLongWorldbuildingEditProposal: deferShellAction(
-        () => ports.proposals.stageLongWorldbuildingEditProposal
-      ),
-      stageLongCharacterEditProposal: deferShellAction(
-        () => ports.proposals.stageLongCharacterEditProposal
-      ),
-      stageLongDraftEditProposal: deferShellAction(
-        () => ports.proposals.stageLongDraftEditProposal
-      ),
-      handleLongWorkspaceProposal: (event) =>
-        ports.novel.longWorkspaceProposals.handleEvent(event),
-      stageLibraryEditProposal: deferShellAction(
-        () => ports.proposals.stageLibraryEditProposal
-      ),
-      onAsyncError(error) {
-        console.error(
-          "DeepWrite long workspace proposal event could not be handled:",
-          error
-        );
-      }
-    });
-    const removeNativeListener = window.deepwrite?.events.subscribe((event) => {
-      systemEventCenter.publish(event);
-    });
-    let stopped = false;
-
-    return () => {
-      if (stopped) return;
-      stopped = true;
-      removeNativeListener?.();
-      removeRoutes();
-    };
-  }
-
   const handleGlobalKeydown = useWorkspaceWindowMenus({
     busy: () =>
       ports.state.catalogMutationPending.value ||
@@ -113,12 +72,9 @@ export function useShellLifecycle(ports: ShellRuntimePorts): LifecycleRuntime {
     handleKeydown: handleGlobalKeydown,
     reconcileLayout: deferShellAction(() => ports.state.reconcilePaneWidths),
     draftRecovery: ports.state.draftRecoveryPersistence,
-    hydrateConversationPreferences:
-      ports.conversations.hydrateConversationPreferences,
     loadGeneralSettings: deferShellAction(
       () => ports.editor.loadGeneralSettings
     ),
-    startSystemEvents: startWorkspaceSystemEvents,
     startDesktopSideEffects: async () => {
       await ports.features.loadAppAlerts();
     },
@@ -145,15 +101,6 @@ export function useShellLifecycle(ports: ShellRuntimePorts): LifecycleRuntime {
       ),
       deferShellAction(() => ports.novelTransactions.disposeLongBookLifecycle),
       deferShellAction(
-        () => ports.conversations.disposeLibraryConversationCoordinator
-      ),
-      deferShellAction(() => ports.conversations.disposeLongConversation),
-      deferShellAction(
-        () => ports.conversations.disposeConversationRuntimeRegistry
-      ),
-      deferShellAction(() => ports.novel.disposeLongProposalRuntime),
-      deferShellAction(() => ports.proposals.disposeProposalCoordinator),
-      deferShellAction(
         () => ports.novelTransactions.disposeLongStructureTransactions
       ),
       deferShellAction(() => ports.editor.disposeEditorAutoSave),
@@ -163,14 +110,7 @@ export function useShellLifecycle(ports: ShellRuntimePorts): LifecycleRuntime {
       () => ports.editor.catalogDocumentLoader.dispose(),
       () => ports.state.catalogIndexStore.dispose()
     ],
-    cleanup: [
-      deferShellAction(() => ports.editor.disposeGeneralSettings),
-      () =>
-        ports.state.conversationStore.dispose({
-          flush: ports.conversations.conversationPersistenceEnabled,
-          isCurrent: ports.state.ownsConversationStore
-        })
-    ],
+    cleanup: [deferShellAction(() => ports.editor.disposeGeneralSettings)],
     onError(error, operation) {
       console.error(
         `DeepWrite workspace lifecycle ${operation} failed:`,

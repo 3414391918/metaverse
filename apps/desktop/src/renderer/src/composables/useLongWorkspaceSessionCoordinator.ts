@@ -16,7 +16,6 @@ import {
   type LongWorkspaceRendererApi,
   type LongWorkspaceSelection
 } from "../types/longWorkspace";
-import type { EditorTextReference } from "../types/conversation";
 import {
   useLongWorkspaceStore,
   type LongWorkspaceFileContext,
@@ -36,7 +35,6 @@ export interface LongWorkspaceEditorPort {
   selectBookLineVolume(volumeId: string): void;
   focusFile(fileId: string): Promise<boolean>;
   focusTarget(target: LongApprovalEditorFocus): Promise<boolean>;
-  locateEditorReference(reference: EditorTextReference): Promise<boolean>;
   captureNavigationSelection(): Partial<LongWorkspaceSelection>;
   captureForeshadowingFocus(): LongForeshadowingFocus;
   ensureDocumentsLoaded(
@@ -49,7 +47,6 @@ const LONG_WORKSPACE_EDITOR_PORT_METHODS = [
   "selectBookLineVolume",
   "focusFile",
   "focusTarget",
-  "locateEditorReference",
   "captureNavigationSelection",
   "captureForeshadowingFocus",
   "ensureDocumentsLoaded"
@@ -88,8 +85,6 @@ export interface LongWorkspaceSessionCoordinatorContext<TimerHandle> {
   state: LongWorkspaceSessionState;
   api(): LongWorkspaceRendererApi | undefined;
   isWorkspaceActive(): boolean;
-  prepareOpenDependencies(): Promise<unknown>;
-  activateProposalBook(bookId: string): void;
   synchronizeSelectedResourceForLayout(bookId: string): void;
   selectFallbackAfterClear(): void | Promise<void>;
   notifications: LongWorkspaceSessionNotifications;
@@ -225,22 +220,17 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
     }
     if (!(await saveActiveEditorBeforeLeaving(bookId)) || disposed) return;
 
-    const featureDependencies = context.prepareOpenDependencies();
-    context.activateProposalBook(bookId);
     store.activateBook(bookId, requestedSelection, true);
     refresh.invalidate(bookId);
     try {
-      await Promise.all([
-        featureDependencies,
-        store.ensureWorkspace(bookId, async () => {
-          const opened = await api.open({ bookId });
-          return {
-            bookId,
-            workspaceIndex: opened.book.workspaceIndex,
-            summary: opened.summary
-          };
-        })
-      ]);
+      await store.ensureWorkspace(bookId, async () => {
+        const opened = await api.open({ bookId });
+        return {
+          bookId,
+          workspaceIndex: opened.book.workspaceIndex,
+          summary: opened.summary
+        };
+      });
     } catch (error: unknown) {
       if (disposed) return;
       notifications.error(
@@ -348,7 +338,6 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
   }
 
   function activateOpenedBook(opened: LongOpenBookResult): void {
-    context.activateProposalBook(opened.book.id);
     refresh.invalidate(opened.book.id);
     state.refreshStatus.value = null;
     state.activeBookId.value = opened.book.id;

@@ -68,6 +68,24 @@ describe("assistant tool command", () => {
     );
   });
 
+  it("submits a tool request on the selected Gemma model", async () => {
+    const next = { provider: "venice", model: "gemma-4-uncensored" };
+    const face = {
+      projections: { faceOf: () => ({ getSnapshot: () => ({ next }) }) }
+    };
+    const sessions = { binding: () => ({ session: face }) };
+    const conversation = { sendSession: vi.fn() };
+    const remoteSession = { selectModel: vi.fn(async () => ({ ok: true })) };
+    const claim = createToolClaim(tool, "session-1", sessions, conversation, remoteSession);
+
+    await claim.submit("扩写第六章");
+
+    expect(remoteSession.selectModel).not.toHaveBeenCalled();
+    expect(conversation.sendSession).toHaveBeenCalledWith(
+      face, expect.stringContaining("扩写第六章"), [], "queue"
+    );
+  });
+
   it("inserts a tool chip without consuming an existing prompt or slash path", () => {
     const beginCommand = vi.fn(() => true);
     const input = {

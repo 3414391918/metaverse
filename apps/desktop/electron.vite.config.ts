@@ -39,10 +39,6 @@ export default defineConfig({
         external: ["electron", ...Object.keys(dependencies)],
         input: {
           index: resolve(appRoot, "src/main/index.ts"),
-          "utilities/conversation-storage/worker-entry": resolve(
-            appRoot,
-            "src/utilities/conversation-storage/worker-entry.ts"
-          ),
           "utilities/core-entry": resolve(
             appRoot,
             "src/utilities/core-entry.ts"

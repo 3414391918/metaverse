@@ -8,12 +8,9 @@ const LISTED_ORIGINALS = {
   "apps/desktop/src/utilities/folder-catalog-store.ts": 2000,
   "apps/desktop/src/renderer/src/components/LongWorkspaceEditor.vue": 2000,
   "apps/desktop/src/renderer/src/styles.css": 2000,
-  "apps/desktop/src/renderer/src/composables/useProposalCoordinator.ts": 2000,
   "packages/contracts/src/long-workspace-operations.ts": 2000,
-  "apps/desktop/src/renderer/src/composables/useAgentConversation.ts": 2000,
   "packages/contracts/src/long-workspace.ts": 2000,
   "apps/desktop/src/main/index.ts": 2000,
-  "apps/desktop/src/renderer/src/components/AgentConversation.vue": 2000,
   "apps/desktop/src/renderer/src/composables/useLongStructureTransactionsCoordinator.ts": 2000,
   "apps/desktop/src/preload/index.ts": 2000,
   "packages/contracts/src/session.ts": 2000,
@@ -39,8 +36,6 @@ const NEW_MODULE_DIRECTORIES = [
   "apps/desktop/src/utilities/folder-catalog-store",
   "apps/desktop/src/utilities/write-claw-long-import",
   "apps/desktop/src/renderer/src/styles",
-  "apps/desktop/src/renderer/src/composables/proposal-coordinator",
-  "apps/desktop/src/renderer/src/composables/agent-conversation",
   "apps/desktop/src/renderer/src/composables/long-structure-transactions",
   "apps/desktop/src/main/ipc"
 ];
@@ -60,17 +55,11 @@ const NEW_MODULE_FILES = [
   "apps/desktop/src/renderer/src/composables/useLongEditorDeleteDialogs.ts",
   "apps/desktop/src/renderer/src/composables/useForeshadowingFilters.ts",
   "apps/desktop/src/renderer/src/composables/useForeshadowingMutations.ts",
-  "apps/desktop/src/renderer/src/composables/useConversationScrollFollow.ts",
-  "apps/desktop/src/renderer/src/composables/useConversationAttachments.ts",
-  "apps/desktop/src/renderer/src/composables/useConversationComposer.ts",
   "apps/desktop/src/renderer/src/components/LongEditorFindReplaceBar.vue",
   "apps/desktop/src/renderer/src/components/LongEditorDeleteDialogs.vue",
   "apps/desktop/src/renderer/src/components/ForeshadowingFilterBar.vue",
   "apps/desktop/src/renderer/src/components/ForeshadowingEditorDialog.vue",
   "apps/desktop/src/renderer/src/components/ForeshadowingDeleteDialog.vue",
-  "apps/desktop/src/renderer/src/components/ConversationComposer.vue",
-  "apps/desktop/src/renderer/src/components/ConversationMessageList.vue",
-  "apps/desktop/src/renderer/src/components/conversationToolPresentation.ts"
 ];
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".vue", ".css", ".mjs"]);

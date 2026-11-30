@@ -33,7 +33,7 @@ describe("Qwen default model migration", () => {
       "venice-uncensored-1-2",
       "gemma-4-uncensored"
     );
-    expect(migrateLegacyDefaultModel(gemma)).toContain("model: qwen-3-6-plus");
+    expect(migrateLegacyDefaultModel(gemma)).toBe(gemma);
     const custom = previous.replace("venice-uncensored-1-2", "kimi-k3");
     expect(migrateLegacyDefaultModel(custom)).toBe(custom);
   });

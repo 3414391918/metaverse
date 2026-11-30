@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { prepareAssistantStorage } from "./assistant-storage";
+import { prepareAssistantStorage, prepareModelSettings } from "./assistant-storage";
 import { randomBytes } from "node:crypto";
 import {
   lstat,
@@ -150,14 +150,15 @@ export class AssistantRuntime {
     const inheritedEnvironment = { ...process.env, ...this.options.environment };
     const storage = await prepareAssistantStorage(workspace, inheritedEnvironment);
     const { home, configs } = storage;
-    await this.migrateModelSelection(home);
+    const modelSettings = await prepareModelSettings(workspace, inheritedEnvironment);
+    await this.migrateModelSelection(modelSettings.patch);
     // Reject redirected state folders before handing them to the subprocess.
     if ((await realpath(home)) !== resolve(home))
       throw new Error("智能体数据目录不能是符号链接。");
     const overlay = join(configs, "metaverse.patch.json");
     await writeGenerated(
       overlay,
-      JSON.stringify(assistantOverlay(this.options.plugin, workspace, configs), null, 2)
+      JSON.stringify(assistantOverlay(this.options.plugin, workspace, modelSettings.directory), null, 2)
     );
     const guide = join(home, "platform.md");
     await writeGenerated(
@@ -207,6 +208,7 @@ export class AssistantRuntime {
           ...proxyEnvironment,
           ELECTRON_RUN_AS_NODE: undefined,
           DSH_HOME: home,
+          METAVERSE_PROFILE_PATCH: modelSettings.patch,
           ...(inheritedEnvironment.METAVERSE_CONFIGS_ROOT && inheritedEnvironment.METAVERSE_OUTPUTS_ROOT ? {
             DSH_AGENTS_HOME: join(inheritedEnvironment.METAVERSE_CONFIGS_ROOT!, "agents"),
             npm_config_cache: join(inheritedEnvironment.METAVERSE_OUTPUTS_ROOT!, "cache", "npm")
@@ -275,8 +277,7 @@ export class AssistantRuntime {
     });
   }
 
-  private async migrateModelSelection(home: string): Promise<void> {
-    const patch = join(home, "profiles", "web", "cordis.patch.yml");
+  private async migrateModelSelection(patch: string): Promise<void> {
     let current: string;
     try {
       current = await readFile(patch, "utf8");

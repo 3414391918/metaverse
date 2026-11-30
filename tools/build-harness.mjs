@@ -6,6 +6,7 @@ import {
   access,
   rm,
   readdir,
+  rename,
   realpath,
   writeFile
 } from "node:fs/promises";
@@ -178,6 +179,55 @@ async function customizeVeniceModelDefaults(runtime) {
   const configured = configureVeniceDefaults(source);
   if (configured !== source) await writeFile(file, configured);
 }
+/** Adapt only the provider-facing tool list; Harness still executes the original calls. */
+async function stageVeniceToolLimit(runtime) {
+  const store = join(runtime, "node_modules/.pnpm");
+  const packages = (await readdir(store)).filter((name) =>
+    name.startsWith("@deepseek-ai+dsh-llm-pi-ai@0.2.1-rc.2_")
+  );
+  if (packages.length !== 1) throw new Error("Expected the pinned Harness pi-ai adapter.");
+  const lib = join(store, packages[0], "node_modules/@deepseek-ai/dsh-llm-pi-ai/lib");
+  const file = join(lib, "index.js");
+  const source = await readFile(file, "utf8");
+  const helper = "metaverse-venice-tool-limit.mjs";
+  await cp(resolve(root, "integrations/harness/venice-tool-limit.mjs"), join(lib, helper));
+  if (source.includes(`from "./${helper}"`)) return;
+  const start = "const iterator = toStreamChunks(snapshot.models.streamSimple(model, context, {";
+  const end = "}), model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]();";
+  if (!source.includes(start) || !source.includes(end))
+    throw new Error("Pinned Harness pi-ai stream implementation changed.");
+  const adaptedStart = [
+    "const venice = prepareVeniceTools(options.provider, options.model, context);",
+    "\t\t\t\tconst iterator = venice.decode(toStreamChunks(snapshot.models.streamSimple(model, venice.context, {"
+  ].join("\n");
+  const patched = source
+    .replace(start, adaptedStart)
+    .replace(end, end.replace("model.id)", "model.id))"));
+  // Avoid writing through the package-store hard link or leaving a partial adapter.
+  const temporary = join(lib, `index.${process.pid}.tmp`);
+  try {
+    await writeFile(temporary, `import { prepareVeniceTools } from "./${helper}";\n${patched}`);
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+// The profile editor reads and atomically replaces this path when settings are saved.
+async function customizeProfileSettingsPath(runtime) {
+  const store = join(runtime, "node_modules/.pnpm");
+  const packages = (await readdir(store)).filter(name => name.startsWith("@deepseek-ai+dsh-app-boot@"));
+  if (!packages.length) throw new Error("Harness profile loader missing");
+  for (const pkg of packages) {
+    const file = join(store, pkg, "node_modules/@deepseek-ai/dsh-app-boot/lib/index.js");
+    const source = await readFile(file, "utf8");
+    if (source.includes("process.env.METAVERSE_PROFILE_PATCH")) continue;
+    const pattern = /const patchPath = join\((dir|profileDir), PROFILE_PATCH_FILENAME\);/g;
+    if ([...source.matchAll(pattern)].length !== 3) throw new Error("Unexpected Harness profile loader");
+    // Replace the staged file rather than modifying a package-store hard link.
+    await rm(file);
+    await writeFile(file, source.replace(pattern, "const patchPath = process.env.METAVERSE_PROFILE_PATCH ?? join($1, PROFILE_PATCH_FILENAME);"));
+  }
+}
 export async function stageHarness({
   platform = process.platform,
   arch = process.arch
@@ -246,6 +296,8 @@ export async function stageHarness({
   }
   await customizeMetaverseCommandMenu(runtime);
   await customizeVeniceModelDefaults(runtime);
+  await stageVeniceToolLimit(runtime);
+  await customizeProfileSettingsPath(runtime);
   const nodePackage =
     platform === "darwin" && arch === "arm64"
       ? "node-bin-darwin-arm64"

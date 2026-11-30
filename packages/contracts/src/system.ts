@@ -1,78 +1,12 @@
-import { ChatAssistantRoleplayCommandSchemas } from "./chat-assistant-config-api";
 import {
   FishAudioCommandEnvelopeSchema,
   FishAudioProgressEventEnvelopeSchema
 } from "./fish-audio";
-import { ConversationExportCommandEnvelopeSchemas } from "./conversation-export";
 import { AgentTeamsSaveBuiltinsCommandEnvelopeSchema } from "./builtin-subagents";
 import { CatalogQueryLibraryManagementCommandEnvelopeSchema } from "./library-management";
 import { z } from "zod";
-import {
-  RevisionAnalysisResultEventSchema,
-  type RevisionAnalysisResultEvent
-} from "./revision-analysis-events";
 import { CatalogQueryMaterialsCommandEnvelopeSchema } from "./material-query";
-import {
-  ChatAssistantProjectConfigGetCommandEnvelopeSchema,
-  ChatAssistantProjectConfigListCommandEnvelopeSchema,
-  ChatAssistantProjectConfigResetCommandEnvelopeSchema,
-  ChatAssistantProjectConfigSaveCommandEnvelopeSchema
-} from "./chat-assistant";
 import { EnvelopeBaseSchema, type Envelope } from "./envelope";
-import {
-  AgentErrorEventEnvelopeSchema,
-  AgentEvaluationSnapshotEventEnvelopeSchema,
-  AgentMessageCompletedEventEnvelopeSchema,
-  AgentMessageDeltaEventEnvelopeSchema,
-  AgentUsageObservedEventEnvelopeSchema,
-  AgentRetryScheduledEventEnvelopeSchema,
-  AgentThinkingDeltaEventEnvelopeSchema,
-  AgentTurnStartedEventEnvelopeSchema,
-  SubagentActivityEventEnvelopeSchema,
-  SubagentCompletedEventEnvelopeSchema,
-  SubagentStartedEventEnvelopeSchema,
-  AgentToolCompletedEventEnvelopeSchema,
-  AgentUserInputRequestedEventEnvelopeSchema,
-  AgentToolCallStreamEventEnvelopeSchema,
-  AgentToolRequestedEventEnvelopeSchema,
-  LongChapterWriteProposalEventEnvelopeSchema,
-  LongCharacterFileProposalEventEnvelopeSchema,
-  LongContinuityFileProposalEventEnvelopeSchema,
-  LongLedgerCommitProposalEventEnvelopeSchema,
-  LongMutationProposalEventEnvelopeSchema,
-  LongWorldbuildingFileProposalEventEnvelopeSchema,
-  SubagentAuthoringDraftUpdatedEventEnvelopeSchema,
-  LibraryEditorMutationEventEnvelopeSchema,
-  WorkspaceEditorMutationEventEnvelopeSchema,
-  WorkspaceStageSelectionEventEnvelopeSchema
-} from "./session";
-import type {
-  AgentErrorEventEnvelope,
-  AgentEvaluationSnapshotEventEnvelope,
-  AgentMessageCompletedEventEnvelope,
-  AgentMessageDeltaEventEnvelope,
-  AgentUsageObservedEventEnvelope,
-  AgentRetryScheduledEventEnvelope,
-  AgentThinkingDeltaEventEnvelope,
-  AgentTurnStartedEventEnvelope,
-  AgentToolCompletedEventEnvelope,
-  AgentUserInputRequestedEventEnvelope,
-  AgentToolCallStreamEventEnvelope,
-  AgentToolRequestedEventEnvelope,
-  SubagentActivityEventEnvelope,
-  SubagentCompletedEventEnvelope,
-  SubagentStartedEventEnvelope,
-  LongChapterWriteProposalEventEnvelope,
-  LongCharacterFileProposalEventEnvelope,
-  LongContinuityFileProposalEventEnvelope,
-  LongLedgerCommitProposalEventEnvelope,
-  LongMutationProposalEventEnvelope,
-  LongWorldbuildingFileProposalEventEnvelope,
-  SubagentAuthoringDraftUpdatedEventEnvelope,
-  LibraryEditorMutationEventEnvelope,
-  WorkspaceEditorMutationEventEnvelope,
-  WorkspaceStageSelectionEventEnvelope
-} from "./session";
 import {
   AgentTeamsCreateCommandEnvelopeSchema,
   AgentTeamsDeleteCommandEnvelopeSchema,
@@ -119,10 +53,6 @@ import {
   CatalogReadWritingContextCommandEnvelopeSchema,
   CatalogWriteWritingContextCommandEnvelopeSchema
 } from "./writing-context";
-import {
-  RendererStateCommandEnvelopeSchemas,
-  RendererStateFlushRequestedEventEnvelopeSchema
-} from "./renderer-state";
 import { LongWorkspaceCommandSchemas } from "./long-workspace-commands";
 export const IPC_COMMAND_CHANNEL = "deepwrite:command";
 export const IPC_EVENT_CHANNEL = "deepwrite:event";
@@ -151,8 +81,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   FishAudioCommandEnvelopeSchema,
   CatalogQueryMaterialsCommandEnvelopeSchema,
   SystemHealthCommandEnvelopeSchema,
-  ...RendererStateCommandEnvelopeSchemas,
-  ...ConversationExportCommandEnvelopeSchemas,
   CatalogIndexCommandEnvelopeSchema,
   CatalogReadDocumentCommandEnvelopeSchema,
   CatalogReadWritingContextCommandEnvelopeSchema,
@@ -194,11 +122,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   AgentTeamsSaveCommandEnvelopeSchema,
   AgentTeamsExportPackageCommandEnvelopeSchema,
   AgentTeamsInstallPackageCommandEnvelopeSchema,
-  ...ChatAssistantRoleplayCommandSchemas,
-  ChatAssistantProjectConfigListCommandEnvelopeSchema,
-  ChatAssistantProjectConfigGetCommandEnvelopeSchema,
-  ChatAssistantProjectConfigSaveCommandEnvelopeSchema,
-  ChatAssistantProjectConfigResetCommandEnvelopeSchema,
   ExportLongManuscriptCommandEnvelopeSchema
 ]);
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>;
@@ -256,36 +179,9 @@ export const SystemWorkerRestartingEventEnvelopeSchema =
   });
 export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   FishAudioProgressEventEnvelopeSchema,
-  RendererStateFlushRequestedEventEnvelopeSchema,
   SystemReadyEventEnvelopeSchema,
   SystemWorkerRestartingEventEnvelopeSchema,
-  SystemWorkerRestartedEventEnvelopeSchema,
-  AgentEvaluationSnapshotEventEnvelopeSchema,
-  AgentTurnStartedEventEnvelopeSchema,
-  AgentRetryScheduledEventEnvelopeSchema,
-  AgentMessageDeltaEventEnvelopeSchema,
-  AgentThinkingDeltaEventEnvelopeSchema,
-  AgentMessageCompletedEventEnvelopeSchema,
-  AgentUsageObservedEventEnvelopeSchema,
-  AgentToolCallStreamEventEnvelopeSchema,
-  AgentToolRequestedEventEnvelopeSchema,
-  AgentToolCompletedEventEnvelopeSchema,
-  AgentUserInputRequestedEventEnvelopeSchema,
-  SubagentStartedEventEnvelopeSchema,
-  SubagentActivityEventEnvelopeSchema,
-  SubagentCompletedEventEnvelopeSchema,
-  RevisionAnalysisResultEventSchema,
-  SubagentAuthoringDraftUpdatedEventEnvelopeSchema,
-  LongMutationProposalEventEnvelopeSchema,
-  LongWorldbuildingFileProposalEventEnvelopeSchema,
-  LongCharacterFileProposalEventEnvelopeSchema,
-  LongContinuityFileProposalEventEnvelopeSchema,
-  LongChapterWriteProposalEventEnvelopeSchema,
-  LongLedgerCommitProposalEventEnvelopeSchema,
-  LibraryEditorMutationEventEnvelopeSchema,
-  WorkspaceEditorMutationEventEnvelopeSchema,
-  WorkspaceStageSelectionEventEnvelopeSchema,
-  AgentErrorEventEnvelopeSchema
+  SystemWorkerRestartedEventEnvelopeSchema
 ]);
 export type SystemReadyEventEnvelope = Envelope<
   SystemHealthPayload,
@@ -307,35 +203,4 @@ export type SystemWorkerRestartingEventEnvelope = Envelope<
   },
   "system.worker_restarting"
 >;
-export type SystemEventEnvelope =
-  | z.infer<typeof FishAudioProgressEventEnvelopeSchema>
-  | RevisionAnalysisResultEvent
-  | z.infer<typeof RendererStateFlushRequestedEventEnvelopeSchema>
-  | SystemReadyEventEnvelope
-  | SystemWorkerRestartingEventEnvelope
-  | SystemWorkerRestartedEventEnvelope
-  | AgentEvaluationSnapshotEventEnvelope
-  | AgentTurnStartedEventEnvelope
-  | AgentRetryScheduledEventEnvelope
-  | AgentMessageDeltaEventEnvelope
-  | AgentThinkingDeltaEventEnvelope
-  | AgentMessageCompletedEventEnvelope
-  | AgentUsageObservedEventEnvelope
-  | AgentToolCallStreamEventEnvelope
-  | AgentToolRequestedEventEnvelope
-  | AgentToolCompletedEventEnvelope
-  | AgentUserInputRequestedEventEnvelope
-  | SubagentStartedEventEnvelope
-  | SubagentActivityEventEnvelope
-  | SubagentCompletedEventEnvelope
-  | SubagentAuthoringDraftUpdatedEventEnvelope
-  | LongMutationProposalEventEnvelope
-  | LongWorldbuildingFileProposalEventEnvelope
-  | LongCharacterFileProposalEventEnvelope
-  | LongContinuityFileProposalEventEnvelope
-  | LongChapterWriteProposalEventEnvelope
-  | LongLedgerCommitProposalEventEnvelope
-  | LibraryEditorMutationEventEnvelope
-  | WorkspaceEditorMutationEventEnvelope
-  | WorkspaceStageSelectionEventEnvelope
-  | AgentErrorEventEnvelope;
+export type SystemEventEnvelope = z.infer<typeof SystemEventEnvelopeSchema>;

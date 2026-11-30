@@ -1,12 +1,10 @@
+import { describe, expect, it } from "vitest";
 import {
   CommandEnvelopeSchema,
   ModelSettingsInputSchema,
   ModelSettingsSchema,
-  createEnvelope,
-  describe,
-  expect,
-  it
-} from "./index.test-support";
+  createEnvelope
+} from "./index";
 import {
   isDeepSeekWebSearchCompatible,
   ModelConnectionTestResultSchema

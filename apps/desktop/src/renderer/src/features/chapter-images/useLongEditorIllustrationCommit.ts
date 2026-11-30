@@ -39,11 +39,7 @@ export function useLongEditorIllustrationCommit(options: {
       : undefined;
   });
   function adopt(
-    result:
-      | LongAddChapterImageResult
-      | LongDeleteChapterImageResult
-      | LongAddChapterVideoResult
-      | LongDeleteChapterVideoResult,
+    result: Pick<LongDeleteChapterVideoResult, "document" | "content" | "selectionOffset">,
     previousContent: string,
     successMessage: string
   ) {
@@ -106,6 +102,7 @@ export function useLongEditorIllustrationCommit(options: {
     acceptDeletion,
     acceptVideo,
     acceptVideoDeletion,
+    acceptAudioChange: adopt,
     canLeave
   };
 }

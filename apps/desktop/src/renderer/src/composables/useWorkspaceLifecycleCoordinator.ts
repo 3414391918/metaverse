@@ -13,9 +13,7 @@ export interface WorkspaceLifecycleCoordinatorOptions<Feature> {
   handleKeydown(event: KeyboardEvent): void;
   reconcileLayout(): void;
   draftRecovery: WorkspaceDraftRecoveryLifecycle;
-  hydrateConversationPreferences(): Promise<void>;
   loadGeneralSettings(): Promise<void>;
-  startSystemEvents(): () => void;
   startDesktopSideEffects(): void | Promise<void>;
   loadCatalog(): Promise<unknown>;
   ensureFeatureDependencies(feature: Feature): Promise<void>;
@@ -52,7 +50,6 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
   let startPromise: Promise<void> | null = null;
   let disposePromise: Promise<void> | null = null;
   let stopFeatureWatch: (() => void) | undefined;
-  let stopSystemEvents: (() => void) | undefined;
   let listenersInstalled = false;
   let disposed = false;
   let lastFocusRefreshStartedAt = 0;
@@ -176,21 +173,10 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
         );
       });
 
-      if (options.desktopAvailable()) {
-        try {
-          stopSystemEvents = options.startSystemEvents();
-        } catch (error: unknown) {
-          report(error, "system-events-start");
-        }
-      }
-
       const recoveredCount = await options.draftRecovery.load();
       if (disposed || currentGeneration !== generation) return;
       await settle("draft-recovery-publish", () =>
         options.onDraftRecoveryLoaded(recoveredCount)
-      );
-      await settle("conversation-preferences", () =>
-        options.hydrateConversationPreferences()
       );
       if (disposed || currentGeneration !== generation) return;
       await settle("general-settings", () => options.loadGeneralSettings());
@@ -238,12 +224,6 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
       trailingFocusRefreshRequested = false;
       cancelFocusRefreshTimer();
 
-      try {
-        stopSystemEvents?.();
-      } catch (error: unknown) {
-        report(error, "system-events-stop");
-      }
-      stopSystemEvents = undefined;
       stopFeatureWatch?.();
       stopFeatureWatch = undefined;
       removeWindowListeners();

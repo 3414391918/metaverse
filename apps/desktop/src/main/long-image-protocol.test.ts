@@ -162,6 +162,22 @@ describe("long image protocol", () => {
     expect(partial.headers.get("Content-Range")).toBe("bytes 2-5/10");
     expect(Buffer.from(await partial.arrayBuffer()).toString()).toBe("2345");
   });
+  it("streams a chapter dialogue audio range with the MP3 content type", async () => {
+    const { userData, imageDirectory } = await fixture();
+    const directory = join(imageDirectory, "..", "audio");
+    await mkdir(directory);
+    await writeFile(join(directory, "dialogue.mp3"), Buffer.from("ID3abcdef"));
+    const handler = createLongImageProtocolHandler(userData);
+    const response = await handler(
+      new Request(
+        `deepwrite-image://book/${bookId}/${chapter}/audio/dialogue.mp3`,
+        { headers: { Range: "bytes=3-5" } }
+      )
+    );
+    expect(response.status).toBe(206);
+    expect(response.headers.get("Content-Type")).toBe("audio/mpeg");
+    expect(await response.text()).toBe("abc");
+  });
   it("allows a single content revision for immediate reload and rejects arbitrary queries", async () => {
     const { userData } = await fixture();
     const handler = createLongImageProtocolHandler(userData);

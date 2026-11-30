@@ -15,9 +15,6 @@ export interface EditorRuntime {
   reconciledCatalogProjection: ReturnType<
     typeof useCatalogWorkspaceProjectionCoordinator
   >["reconciledProjection"];
-  resumeRecoveredAutomaticAgentEditsIfNeeded: ReturnType<
-    typeof useCatalogWorkspaceProjectionCoordinator
-  >["resumeRecoveredAutomaticEditsIfNeeded"];
   disposeCatalogWorkspaceProjection: ReturnType<
     typeof useCatalogWorkspaceProjectionCoordinator
   >["dispose"];
@@ -27,9 +24,6 @@ export interface EditorRuntime {
   saveConflictSubmitting: ReturnType<
     typeof useCatalogDocumentPersistence
   >["saveConflictSubmitting"];
-  applyAcceptedAgentDocumentLocally: ReturnType<
-    typeof useCatalogDocumentPersistence
-  >["applyAcceptedAgentDocumentLocally"];
   applyUpdatedCatalogLibrary: ReturnType<
     typeof useCatalogDocumentPersistence
   >["applyUpdatedCatalogLibrary"];

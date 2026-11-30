@@ -17,25 +17,28 @@ function escapeHtml(value: string): string {
 function renderInline(value: string, options: RenderMarkdownOptions): string {
   const tokens: string[] = [];
   const tokenized = value.replace(
-    /`(.+?)`|!video\[\]\((videos\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm))\)|!\[(.*?)\]\((.*?)\)/g,
+    /`(.+?)`|!video\[\]\((videos\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm))\)|!audio\[\]\((audio\/[A-Za-z0-9][A-Za-z0-9._-]*\.mp3)\)|!\[(.*?)\]\((.*?)\)/g,
     (
       match,
       code: string | undefined,
       videoSource: string | undefined,
+      audioSource: string | undefined,
       label: string | undefined,
       source: string | undefined
     ) => {
       const url =
-        (videoSource ?? source) &&
-        options.resolveImageUrl?.(videoSource ?? source ?? "");
+        (audioSource ?? videoSource ?? source) &&
+        options.resolveImageUrl?.(audioSource ?? videoSource ?? source ?? "");
       if (!code && !url) return match;
       const token = `\u0000${tokens.length}\u0000`;
       tokens.push(
         code
           ? `<code>${escapeHtml(code)}</code>`
-          : videoSource
-            ? `<video src="${escapeHtml(url!)}" controls loop preload="metadata" playsinline></video>`
-            : `<img src="${escapeHtml(url!)}" alt="${escapeHtml(label!)}" loading=lazy>`
+          : audioSource
+            ? `<audio src="${escapeHtml(url!)}" controls preload="none" aria-label="播放台词配音"></audio>`
+            : videoSource
+              ? `<video src="${escapeHtml(url!)}" controls loop preload="metadata" playsinline></video>`
+              : `<img src="${escapeHtml(url!)}" alt="${escapeHtml(label!)}" loading=lazy>`
       );
       return token;
     }

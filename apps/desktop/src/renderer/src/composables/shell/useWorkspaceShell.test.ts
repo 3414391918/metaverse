@@ -51,7 +51,7 @@ describe("workspace shell composition", () => {
           const shell = useWorkspaceShell();
           expect(shell.selectedResourceId).toBe("");
           expect(shell.workspaceFeatureModule).toEqual({ kind: "tools" });
-          expect(shell.activeAgentDocument.domain).toBe("creation");
+          expect(shell.writingEditorViewModel.document.domain).toBe("creation");
           expect(
             shell.resourceTreeSections.find(
               (section) => section.id === "creation"

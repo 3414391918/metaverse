@@ -1,4 +1,17 @@
 import {
+  readChapterAudio,
+  replaceChapterAudio,
+  deleteChapterAudio
+} from "./long-project-store/dialogue-audio";
+import {
+  LongReadChapterAudioInputSchema,
+  type LongReadChapterAudioInput,
+  LongReplaceChapterAudioInputSchema,
+  type LongReplaceChapterAudioInput,
+  LongDeleteChapterAudioInputSchema,
+  type LongDeleteChapterAudioInput
+} from "@deepwrite/contracts";
+import {
   readCharacterProfile,
   saveCharacterProfile
 } from "./long-project-store/character-profiles";
@@ -255,6 +268,33 @@ export class LongProjectStore {
     return await addChapterImage(this.context, projectDirectory, input);
   }
 
+  async readChapterAudio(directory: string, input: LongReadChapterAudioInput) {
+    return readChapterAudio(
+      this.context,
+      directory,
+      LongReadChapterAudioInputSchema.parse(input)
+    );
+  }
+  async replaceChapterAudio(
+    directory: string,
+    input: LongReplaceChapterAudioInput
+  ) {
+    return replaceChapterAudio(
+      this.context,
+      directory,
+      LongReplaceChapterAudioInputSchema.parse(input)
+    );
+  }
+  async deleteChapterAudio(
+    directory: string,
+    input: LongDeleteChapterAudioInput
+  ) {
+    return deleteChapterAudio(
+      this.context,
+      directory,
+      LongDeleteChapterAudioInputSchema.parse(input)
+    );
+  }
   async readChapterVideo(
     projectDirectory: string,
     input: LongReadChapterVideoInput

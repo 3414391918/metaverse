@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   TextViewMode,
+  LongWriteDocumentResult,
   LongAddChapterImageResult,
   LongDeleteChapterImageResult,
   LongAddChapterVideoResult,
@@ -14,6 +15,7 @@ import type { ChapterImageContext } from "../features/chapter-images/useChapterI
 import ChapterImagePasteDialog from "../features/chapter-images/ChapterImagePasteDialog.vue";
 import { useChapterIllustrationInsertion } from "../features/chapter-images/useChapterIllustrationInsertion";
 import ChapterVisualEditor from "../features/chapter-images/ChapterVisualEditor.vue";
+import ChapterAudioActions from "../features/chapter-images/ChapterAudioActions.vue";
 import ChapterVideoActions from "../features/chapter-images/ChapterVideoActions.vue";
 import ChapterVideoFileDialog from "../features/chapter-images/ChapterVideoFileDialog.vue";
 import { useChapterVideoInsertion } from "../features/chapter-images/useChapterVideoInsertion";
@@ -73,11 +75,21 @@ const emit = defineEmits<{
   ];
   illustrationBusy: [busy: boolean];
   videoAdded: [result: LongAddChapterVideoResult, previousContent: string];
+  audioChanged: [
+    result: {
+      document: LongWriteDocumentResult;
+      content: string;
+      selectionOffset: number;
+    },
+    previousContent: string,
+    message: string
+  ];
   videoDeleted: [result: LongDeleteChapterVideoResult, previousContent: string];
 }>();
 
 const editorElement = ref<HTMLTextAreaElement | null>(null);
 const previewElement = ref<HTMLElement | null>(null);
+const audioActions = ref<InstanceType<typeof ChapterAudioActions> | null>(null);
 const visualEditor = ref<InstanceType<typeof ChapterVisualEditor> | null>(null);
 const insertion = useChapterIllustrationInsertion({
   context: () => props.imageContext,
@@ -321,10 +333,25 @@ function updateTitle(event: Event): void {
             @input="emit('visualInput', $event)"
             @selection="handleVisualSelection"
             @keydown="emit('keydown', $event)"
+            @audio-contextmenu="
+              (event, segment) => audioActions?.open(event, segment)
+            "
             @text-contextmenu="handleVisualContextMenu"
           />
         </ChapterVideoActions>
       </ChapterImageActions>
+      <ChapterAudioActions
+        ref="audioActions"
+        :context="imageContext"
+        :disabled="busy || readOnly"
+        :content="content"
+        :saved-content="savedContent"
+        @busy="(value) => emit('illustrationBusy', value)"
+        @changed="
+          (result, previous, message) =>
+            emit('audioChanged', result, previous, message)
+        "
+      />
     </article>
   </section>
   <ChapterImagePasteDialog

@@ -140,7 +140,6 @@ function createHarness(options: HarnessOptions = {}) {
     node.id,
     ...(node.children ?? []).flatMap((child) => [child.id])
   ]);
-  const disposeLibraryConversation = vi.fn();
   const notifications = {
     error: vi.fn(),
     success: vi.fn(),
@@ -172,7 +171,6 @@ function createHarness(options: HarnessOptions = {}) {
     selectDocument,
     navigateToDocumentResource,
     collectResourceNodeIds,
-    disposeLibraryConversation,
     notifications
   });
 
@@ -190,7 +188,6 @@ function createHarness(options: HarnessOptions = {}) {
     prepareProjectsForDuplicate,
     selectDocument,
     navigateToDocumentResource,
-    disposeLibraryConversation,
     notifications
   };
 }
@@ -576,10 +573,6 @@ describe("useCatalogLibraryTransactionsCoordinator", () => {
     });
     expect(harness.drafts.value["document-a"]).toBeUndefined();
     expect(harness.drafts.value["document-keep"]).toBeDefined();
-    expect(harness.disposeLibraryConversation).toHaveBeenCalledWith(
-      "material",
-      library.id
-    );
   });
 
   it("runs the save barrier before duplicating and navigates only after refresh", async () => {

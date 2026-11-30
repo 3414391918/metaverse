@@ -27,7 +27,7 @@ export function useCatalogDocumentPersistence(
   const activeOperations = new Set<Promise<unknown>>();
   let disposed = false;
   const overlay = createCatalogDraftOverlay(options);
-  const { applyDocumentLocally, applyAcceptedAgentDocumentLocally } = overlay;
+  const { applyDocumentLocally } = overlay;
   const conflicts = createCatalogSaveConflicts(options, (document, payload) =>
     document.catalogLibraryField === "overview"
       ? library.saveCatalogLibraryOverview(document, payload, { force: true })
@@ -158,7 +158,6 @@ export function useCatalogDocumentPersistence(
     saveConflict,
     saveConflictSubmitting,
     applyDocumentLocally,
-    applyAcceptedAgentDocumentLocally,
     applySavedLibraryEntry: (
       domain: "material" | "skill",
       libraryId: string,

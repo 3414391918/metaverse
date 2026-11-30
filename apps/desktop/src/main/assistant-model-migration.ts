@@ -31,7 +31,7 @@ export function migrateLegacyDefaultModel(source: string): string {
     const previousProvider = lines[provider] ?? "";
     if (
       /provider:[ \t]*["']?venice["']?/u.test(previousProvider) &&
-      !/model:[ \t]*["']?(?:venice-uncensored-1-2|gemma-4-uncensored)["']?/u.test(
+      !/model:[ \t]*["']?venice-uncensored-1-2["']?[ \t]*(?:\r?\n)?$/u.test(
         lines[model] ?? ""
       )
     )

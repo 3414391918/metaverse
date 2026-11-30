@@ -38,8 +38,6 @@ export interface WorkspaceFeatureHostCoordinatorOptions {
   catalogSnapshot: Readonly<Ref<CatalogSnapshot | null>>;
   actions: {
     saveActiveLongEditorBeforeLeaving(): Promise<boolean>;
-    newLibraryConversation(): void;
-    newLongConversation(): void;
   };
   loaders: {
     ensureLongAgentSettingsLoaded(): Promise<unknown>;
@@ -55,7 +53,7 @@ export interface WorkspaceFeatureHostCoordinator {
   activeFeature: ComputedRef<ActiveFeature>;
   workspaceFeatureModule: ComputedRef<WorkspaceFeatureModule | null>;
   showConversation(): void;
-  newConversation(): void;
+
   openWorkspaceDialog(mode: DialogMode): Promise<void>;
   openSettings(category?: string): Promise<void>;
   openAgentTeams(): Promise<void>;

@@ -52,6 +52,7 @@ if (existsSync(oldRuntime)) {
     entries.push({ source: from, target: to, sha256 });
   };
   verify(oldRuntime, target);
+  mkdirSync(join(storage.outputs, "migrations"), { recursive: true, mode: 0o700 });
   writeFileSync(join(storage.outputs, "migrations", "legacy-runtime.json"), JSON.stringify({ version: 1, verified: true, sourcePreserved: true, files: entries }, null, 2), { flag: "wx", mode: 0o600 });
   console.log("Legacy runtime files verified:", entries.length);
 }

@@ -44,7 +44,6 @@ class FakeWindowTarget {
 function createHarness(overrides: Record<string, unknown> = {}) {
   const windowTarget = new FakeWindowTarget();
   const activeFeature = ref("conversation");
-  const stopSystemEvents = vi.fn();
   const draftRecovery = {
     load: vi.fn(async () => 2),
     beforeUnload: vi.fn(),
@@ -57,9 +56,7 @@ function createHarness(overrides: Record<string, unknown> = {}) {
     handleKeydown: vi.fn(),
     reconcileLayout: vi.fn(),
     draftRecovery,
-    hydrateConversationPreferences: vi.fn(async () => undefined),
     loadGeneralSettings: vi.fn(async () => undefined),
-    startSystemEvents: vi.fn(() => stopSystemEvents),
     startDesktopSideEffects: vi.fn(async () => undefined),
     loadCatalog: vi.fn(async () => undefined),
     ensureFeatureDependencies: vi.fn(async () => undefined),
@@ -79,7 +76,6 @@ function createHarness(overrides: Record<string, unknown> = {}) {
     coordinator,
     draftRecovery,
     options,
-    stopSystemEvents,
     windowTarget
   };
 }
@@ -104,9 +100,6 @@ describe("workspace lifecycle coordinator", () => {
         beforeUnload: vi.fn(),
         dispose: vi.fn(async () => undefined)
       },
-      hydrateConversationPreferences: vi.fn(async () => {
-        order.push("preferences");
-      }),
       loadGeneralSettings: vi.fn(async () => {
         order.push("general");
       })
@@ -117,8 +110,7 @@ describe("workspace lifecycle coordinator", () => {
       harness.coordinator.start()
     ]);
 
-    expect(order).toEqual(["drafts", "preferences", "general"]);
-    expect(harness.options.startSystemEvents).toHaveBeenCalledOnce();
+    expect(order).toEqual(["drafts", "general"]);
     expect(harness.options.loadCatalog).toHaveBeenCalledOnce();
     expect(harness.options.ensureFeatureDependencies).toHaveBeenCalledWith(
       "conversation"
@@ -157,11 +149,7 @@ describe("workspace lifecycle coordinator", () => {
     await Promise.all([starting, disposing]);
     await harness.coordinator.dispose();
 
-    expect(
-      harness.options.hydrateConversationPreferences
-    ).not.toHaveBeenCalled();
     expect(harness.options.loadCatalog).not.toHaveBeenCalled();
-    expect(harness.stopSystemEvents).toHaveBeenCalledOnce();
     expect(harness.windowTarget.listenerCount()).toBe(0);
     expect(cleanupAfterFailure).toHaveBeenCalledOnce();
     expect(harness.options.onError).toHaveBeenCalledWith(
@@ -210,20 +198,16 @@ describe("workspace lifecycle coordinator", () => {
     harness.windowTarget.dispatch("beforeunload");
     await harness.coordinator.dispose();
 
-    expect(harness.options.startSystemEvents).not.toHaveBeenCalled();
     expect(harness.options.loadCatalog).not.toHaveBeenCalled();
     expect(harness.draftRecovery.beforeUnload).toHaveBeenCalledOnce();
     expect(harness.windowTarget.listenerCount()).toBe(0);
     expect(harness.coordinator.ready.value).toBe(false);
   });
 
-  it("stops event ingress and drains writers before flushing recovery stores", async () => {
+  it("drains writers before flushing recovery stores", async () => {
     const order: string[] = [];
     const firstDrain = deferred<void>();
     const harness = createHarness({
-      startSystemEvents: vi.fn(() => () => {
-        order.push("events-stopped");
-      }),
       cleanupBeforeDraftRecovery: [
         async () => {
           order.push("proposal-drain-started");
@@ -251,12 +235,11 @@ describe("workspace lifecycle coordinator", () => {
 
     const disposing = harness.coordinator.dispose();
     await Promise.resolve();
-    expect(order).toEqual(["events-stopped", "proposal-drain-started"]);
+    expect(order).toEqual(["proposal-drain-started"]);
 
     firstDrain.resolve();
     await disposing;
     expect(order).toEqual([
-      "events-stopped",
       "proposal-drain-started",
       "proposal-drained",
       "persistence-drained",

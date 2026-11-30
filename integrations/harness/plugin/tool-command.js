@@ -19,7 +19,7 @@ export function createToolClaim(
         ?.getSnapshot()?.next;
       if (
         selected?.provider === "venice" &&
-        ["venice-uncensored-1-2", "gemma-4-uncensored"].includes(selected.model)
+        selected.model === "venice-uncensored-1-2"
       ) {
         if (!remoteSession)
           throw new Error("无法切换到支持工具调用的模型，请重试。");
@@ -44,7 +44,7 @@ export function createToolClaim(
 }
 
 /** Only consume an actual command trigger; existing task text belongs to the user. */
-export function beginToolCommand(input, claim, schedule = (callback) => setTimeout(callback, 0)) {
+export function beginToolCommand(input, claim, schedule = (callback) => globalThis.setTimeout(callback, 0)) {
   const snapshot = input.state.getSnapshot();
   const leading =
     snapshot.claim?.token ??

@@ -3,7 +3,7 @@ import type { ResourcesRuntime } from "./resources.types";
 import { deferShellAction } from "./deferShellAction";
 import { computed, nextTick } from "vue";
 import { useLazyApprovalNavigationCoordinator } from "../../composables/useLazyApprovalNavigationCoordinator";
-import { useWorkspaceResourceNavigation } from "../../composables/useWorkspaceResourceNavigation";
+import { useWorkspaceResourceCoordinator } from "../../composables/useWorkspaceResourceCoordinator";
 import { uiMessage } from "../../ui-feedback";
 import { EMPTY_WORKSPACE_DOCUMENT } from "../../data/emptyWorkspaceDocument";
 import { longBookResourceId } from "../../types/longWorkspace";
@@ -17,33 +17,22 @@ import { longNavigationNodeId } from "../../utils/longWorkspaceResourceTree";
 /** resources assembly for the novel and library workspace. */
 export function useShellResources(ports: ShellRuntimePorts): ResourcesRuntime {
   const {
-    activeAgentDocument,
     activeDocument,
     activeEditorDraft,
-    activePromptDocument,
     activeRightPanePreferenceKey,
-    clearEditorSelectionReferences,
     dispose: disposeWorkspaceResources,
     documentForResourceId,
     ensureCatalogDocumentLoaded,
     ensureCatalogDocumentsLoaded,
     findResourceNodeIn,
     findResourceNodeWhere,
-    hydratedCatalogSnapshot,
-    insertEditorSelectionReference,
     liveWorkspaceDocuments,
-    locateEditorSelectionReference,
-    promptDocumentForResourceId,
-    removeEditorSelectionReference,
     resourceIdForDocumentId,
     resourceNode,
-    selectResource,
-    libraryCatalogContextDocuments
-  } = useWorkspaceResourceNavigation({
+    selectResource
+  } = useWorkspaceResourceCoordinator({
     state: {
       selectedResourceId: ports.state.selectedResourceId,
-      pendingEditorReferences: ports.state.pendingEditorReferences,
-      editorReferenceNavigation: ports.state.editorReferenceNavigation,
       documents: ports.state.documents,
       editorDrafts: ports.state.editorDrafts
     },
@@ -83,13 +72,6 @@ export function useShellResources(ports: ShellRuntimePorts): ResourcesRuntime {
     notifications: uiMessage
   });
 
-  ports.novel.longWorkspacePresentation.bindEditor({
-    selectedResourceId: ports.state.selectedResourceId,
-    activeDocument,
-    activeAgentDocument,
-    promptDocumentForResourceId
-  });
-
   const activeEditorEntrySearchItems = computed(() =>
     editorEntrySearchSources(liveWorkspaceDocuments.value, activeDocument.value)
   );
@@ -98,10 +80,9 @@ export function useShellResources(ports: ShellRuntimePorts): ResourcesRuntime {
     document: activeDocument.value,
     resourceId: ports.state.selectedResourceId.value,
     draftState: activeEditorDraft.value,
-    locateReference: ports.state.editorReferenceNavigation.value,
-    locked: ports.novel.editorLocked.value,
-    lockedLabel: ports.novel.editorLockedLabel.value,
-    saving: ports.novel.editorSaving.value,
+    locked: false,
+    lockedLabel: undefined,
+    saving: ports.editor.savingDocumentIds.value.has(activeDocument.value.id),
     manualSaving: ports.editor.manualSavingDocumentIds.value.has(
       activeDocument.value.id
     ),
@@ -218,51 +199,20 @@ export function useShellResources(ports: ShellRuntimePorts): ResourcesRuntime {
 
   const disposeLazyApprovalNavigationCoordinator = approvalNavigation.dispose;
 
-  async function locateAcceptedEditProposal(input: {
-    runId: string;
-    proposalId: string;
-  }): Promise<void> {
-    const conversation = ports.features.isLongWorkspaceActive.value
-      ? ports.conversations.activeLongConversation.value
-      : ports.conversations.activeConversation.value;
-    const proposal = conversation?.getEditProposal(
-      input.runId,
-      input.proposalId
-    );
-    if (!proposal || proposal.status !== "accepted") return;
-    const { resolveAgentEditApprovalTarget } =
-      await import("../../utils/approvalNavigation");
-    if (
-      !(await navigateToApprovalTarget(
-        resolveAgentEditApprovalTarget(proposal)
-      ))
-    ) {
-      uiMessage.warning("目标文件或所属条目已不存在，无法跳转。");
-    }
-  }
   return {
-    activePromptDocument,
-    activeAgentDocument,
     activeRightPanePreferenceKey,
-    clearEditorSelectionReferences,
     disposeWorkspaceResources,
     ensureCatalogDocumentLoaded,
     ensureCatalogDocumentsLoaded,
     findResourceNodeIn,
-    hydratedCatalogSnapshot,
-    insertEditorSelectionReference,
     liveWorkspaceDocuments,
-    locateEditorSelectionReference,
-    removeEditorSelectionReference,
     resourceNode,
     selectResource,
-    libraryCatalogContextDocuments,
     writingEditorViewModel,
     navigateToApprovalTarget,
     selectEditorEntrySearchResult,
     prepareEditorEntrySearch,
     selectLongEntrySearchResult,
-    disposeLazyApprovalNavigationCoordinator,
-    locateAcceptedEditProposal
+    disposeLazyApprovalNavigationCoordinator
   };
 }

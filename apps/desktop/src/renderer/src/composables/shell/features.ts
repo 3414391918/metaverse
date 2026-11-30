@@ -24,10 +24,7 @@ export function useShellFeatures(ports: ShellRuntimePorts): FeaturesRuntime {
     catalogSnapshot: ports.state.catalogSnapshot,
     actions: {
       saveActiveLongEditorBeforeLeaving: () =>
-        ports.novel.saveActiveLongEditorBeforeLeaving(),
-      newLibraryConversation: () =>
-        ports.conversations.newLibraryConversation(),
-      newLongConversation: () => ports.conversations.newLongConversation()
+        ports.novel.saveActiveLongEditorBeforeLeaving()
     },
     loaders: {
       ensureLongAgentSettingsLoaded: () => ensureLongAgentSettingsLoaded(),

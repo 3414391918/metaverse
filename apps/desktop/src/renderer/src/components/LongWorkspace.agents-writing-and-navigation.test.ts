@@ -1,6 +1,5 @@
 import treeNodeFactorySource from "../utils/longWorkspaceTreeNode.ts?raw";
 import {
-  agentRunPreferencesSource,
   appSource,
   describe,
   dialogCoordinatorSource,
@@ -8,13 +7,10 @@ import {
   expect,
   it,
   leftSidebarSource,
-  longConversationSource,
   longStructureTransactionsSource,
   longWorkspaceModuleSource,
   longWorkspaceRefreshSource,
   longWorkspaceResourceTreeSource,
-  presentationCoordinatorSource,
-  proposalRuntimeSource,
   resourceTreeCoordinatorSource,
   sectionSource,
   treeNodeSource,
@@ -133,14 +129,13 @@ describe("long-form renderer vertical slice: agents-writing-and-navigation", () 
     expect(longWorkspaceModuleSource).toContain("<LongWorkspaceEditor");
   });
 
-  it("keeps saves ordered and pauses long-agent sends while refreshing", () => {
+  it("keeps document saves ordered while refreshing", () => {
     expect(longWorkspaceRefreshSource).toContain(
       "createLongWorkspaceRefreshClock()"
     );
     expect(longWorkspaceRefreshSource).toContain(
       "isCurrent(bookId, requestId)"
     );
-    expect(appSource).toContain("activeLongWorkspaceContextReady");
     expect(longWorkspaceRefreshSource).toContain(
       "state.refreshStatus.value = {"
     );
@@ -152,47 +147,6 @@ describe("long-form renderer vertical slice: agents-writing-and-navigation", () 
     expect(appSource).not.toContain(
       'activeLongWorkspaceRefreshStatus.pending\n                    ? "正在同步保存后的最新工作区索引…"'
     );
-    // The history-only coordinator no longer owns a send preflight: execution
-    // belongs to Harness, so the send-target and ordering assertions are gone.
-    expect(longConversationSource).not.toContain("function sendLongMessage(");
-    expect(longConversationSource).not.toContain("LongMessageSendTarget");
-    expect(appSource).toContain(':editor-locked="longEditorLocked"');
-    expect(appSource).not.toContain("const longEditorLocked = computed(");
-    expect(longWorkspaceModuleSource).toContain(':locked="editorLocked"');
-    expect(presentationCoordinatorSource).toContain(
-      "function agentRunScopeHasWriteBarrier(scope: string)"
-    );
-    expect(presentationCoordinatorSource).toContain(
-      "conversation.hasPendingEditReview.value"
-    );
-    expect(presentationCoordinatorSource).toContain(
-      "正在保存并准备发送，编辑暂时锁定"
-    );
-    expect(presentationCoordinatorSource).not.toContain("版本冲突");
-    expect(editorSource).toContain("lockedReason?: string");
-    expect(editorSource).toContain(':disabled="locked"');
-    const approveSource =
-      proposalRuntimeSource
-        .split("async function approveProposal(")[1]
-        ?.split("function rejectProposal(")[0] ?? "";
-    expect(
-      approveSource.indexOf("state.proposalApprovalPending.value = true")
-    ).toBeLessThan(
-      approveSource.indexOf("await context.workspace.saveActiveEditorChanges()")
-    );
-    expect(approveSource.indexOf("await nextTick()")).toBeLessThan(
-      approveSource.indexOf("await context.workspace.saveActiveEditorChanges()")
-    );
-  });
-
-  it("uses book-level history while retaining the current chapter as writing context", () => {
-    expect(proposalRuntimeSource).toContain(
-      "return longBookConversationKey(bookId)"
-    );
-    expect(presentationCoordinatorSource).toContain(
-      "options.long.selection.value?.chapterCardId"
-    );
-    expect(agentRunPreferencesSource).not.toContain("shortBookConversationKey");
   });
 
   it("does not expose the removed long-form rollback surface", () => {

@@ -20,19 +20,24 @@ describe("application profile migration", () => {
     const f = fixture();
     symlinkSync(`localhost-${process.ppid}`, join(f.source, "SingletonLock"));
     expect(() => migrateApplicationStorage(f.source, f.storage)).toThrow("旧元宇宙实例仍在运行");
-    expect(existsSync(join(f.storage.outputs, "migrations", "application-profile.json"))).toBe(false);
+    expect(existsSync(join(f.storage.configs, "migrations", "application-profile.json"))).toBe(false);
   });
   it("copies and verifies config and browser state, retains the source and does not reimport old config", () => {
     const f = fixture();
     writeFileSync(join(f.source, "config", "models.json"), "fixture-models");
     mkdirSync(join(f.source, "Local Storage"));
     writeFileSync(join(f.source, "Local Storage", "fixture.txt"), "saved session");
+    mkdirSync(join(f.source, "renderer-state"));
+    writeFileSync(join(f.source, "renderer-state", "conversations.sqlite"), "retired");
     expect(migrateApplicationStorage(f.source, f.storage).copied).toBe(2);
+    expect(existsSync(join(f.storage.userData, "renderer-state"))).toBe(false);
     expect(readFileSync(join(f.storage.configs, "models.json"), "utf8")).toBe("fixture-models");
     expect(readFileSync(join(f.storage.userData, "Local Storage", "fixture.txt"), "utf8")).toBe("saved session");
     expect(existsSync(join(f.source, "config", "models.json"))).toBe(true);
+    rmSync(f.storage.outputs, { recursive: true });
     writeFileSync(join(f.storage.configs, "models.json"), "new preference");
     expect(migrateApplicationStorage(f.source, f.storage).copied).toBe(0);
+    expect(existsSync(f.storage.userData)).toBe(false);
     expect(readFileSync(join(f.storage.configs, "models.json"), "utf8")).toBe("new preference");
   });
   it("preflights conflicts without copying anything or altering either configuration", () => {

@@ -448,32 +448,6 @@ describe("catalog document persistence", () => {
     expect(harness.persistence.saveConflict.value).toBeNull();
   });
 
-  it("applies an accepted agent edit only to the exact draft identity reviewed", () => {
-    const harness = createHarness();
-    const reviewedDraft = harness.drafts.value["body-1"];
-    harness.drafts.value = {
-      "body-1": editorDraft("审阅期间出现的新草稿")
-    };
-
-    harness.persistence.applyAcceptedAgentDocumentLocally(
-      { id: "body-1", title: "智能体标题", content: "智能体正文" },
-      2,
-      reviewedDraft
-    );
-
-    expect(harness.documents.value[0]).toMatchObject({
-      title: "智能体标题",
-      content: "智能体正文",
-      catalogProjectRevision: 2
-    });
-    expect(harness.drafts.value["body-1"]).toMatchObject({
-      title: "第一节",
-      content: "审阅期间出现的新草稿",
-      dirty: true,
-      baseRevision: createShortWorkspaceContentRevision("智能体正文")
-    });
-  });
-
   it("waits for an in-flight direct save before disposal completes", async () => {
     const pending = deferred<SaveDocumentResult>();
     const harness = createHarness({

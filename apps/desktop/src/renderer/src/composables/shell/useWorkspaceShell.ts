@@ -9,9 +9,7 @@ import { useShellTree } from "./tree";
 import { useShellNovel } from "./novel";
 import { useShellNovelTransactions } from "./novelTransactions";
 import { useShellResources } from "./resources";
-import { useShellConversations } from "./conversations";
 import { useShellResourceActions } from "./resourceActions";
-import { useShellProposals } from "./proposals";
 import { useShellLifecycle } from "./lifecycle";
 
 export function useWorkspaceShell() {
@@ -40,14 +38,8 @@ export function useWorkspaceShell() {
     get resources() {
       return resources;
     },
-    get conversations() {
-      return conversations;
-    },
     get resourceActions() {
       return resourceActions;
-    },
-    get proposals() {
-      return proposals;
     },
     get lifecycle() {
       return lifecycle;
@@ -62,11 +54,8 @@ export function useWorkspaceShell() {
   const novelTransactions: ShellRuntimePorts["novelTransactions"] =
     useShellNovelTransactions(ports);
   const resources: ShellRuntimePorts["resources"] = useShellResources(ports);
-  const conversations: ShellRuntimePorts["conversations"] =
-    useShellConversations(ports);
   const resourceActions: ShellRuntimePorts["resourceActions"] =
     useShellResourceActions(ports);
-  const proposals: ShellRuntimePorts["proposals"] = useShellProposals(ports);
   const lifecycle: ShellRuntimePorts["lifecycle"] = useShellLifecycle(ports);
   const shell = proxyRefs({
     ...state,
@@ -77,9 +66,7 @@ export function useWorkspaceShell() {
     ...novel,
     ...novelTransactions,
     ...resources,
-    ...conversations,
     ...resourceActions,
-    ...proposals,
     ...lifecycle
   });
   provide(WORKSPACE_SHELL_CONTEXT, shell);

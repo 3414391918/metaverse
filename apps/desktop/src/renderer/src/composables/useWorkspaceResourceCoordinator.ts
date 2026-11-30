@@ -1,21 +1,15 @@
 import type {
   CatalogIndexSnapshot,
-  CatalogSnapshot,
   LongBookSummary,
   LongWorkspaceIndexSnapshot,
   LongWorkspaceRuntimeContext
 } from "@deepwrite/contracts";
-import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts";
 import { computed, watch, type Ref } from "vue";
 import type { CatalogWorkspaceProjection } from "../data/catalogWorkspace";
 import type {
   CatalogDocumentsLoadResult,
   useCatalogDocumentLoader
 } from "./useCatalogDocumentLoader";
-import type {
-  EditorTextReference,
-  EditorTextReferenceNavigation
-} from "../types/conversation";
 import {
   reconcileLongWorkspaceSelection,
   type LongWorkspaceSelection
@@ -32,8 +26,6 @@ import type { ResourceTreeLookup } from "../utils/resourceTreeLookup";
 export interface WorkspaceResourceCoordinatorOptions {
   state: {
     selectedResourceId: Ref<string>;
-    pendingEditorReferences: Ref<EditorTextReference[]>;
-    editorReferenceNavigation: Ref<EditorTextReferenceNavigation | undefined>;
     documents: Ref<WorkspaceDocument[]>;
     editorDrafts: Ref<Record<string, EditorDraftState>>;
   };
@@ -85,7 +77,6 @@ export function useWorkspaceResourceCoordinator(
   const { state, catalog, tree, longNavigation } = options;
   let generation = 0;
   let disposed = false;
-  let referenceClock = 0;
   const current = (request: number) => !disposed && request === generation;
   function findResourceNodeIn(
     sections: readonly ResourceTreeSection[],
@@ -203,27 +194,6 @@ export function useWorkspaceResourceCoordinator(
     reportCatalogLoadFailure(result, loadOptions.notify !== false);
     return result.ok;
   }
-  function hydratedCatalogSnapshot(): CatalogSnapshot | null {
-    return catalog.loader.contextSnapshot(
-      catalog.snapshot.value,
-      liveWorkspaceDocuments.value
-    );
-  }
-  function libraryCatalogContextDocuments(): WorkspaceDocument[] {
-    const libraryId = activeDocument.value.libraryId;
-    const snapshot = catalog.snapshot.value;
-    const groups =
-      activeDocument.value.domain === "skill"
-        ? snapshot?.skillGroups
-        : snapshot?.materialGroups;
-    const group = groups?.find((group) =>
-      Object.values(group.members).includes(libraryId)
-    );
-    const ids = new Set([libraryId, ...Object.values(group?.members ?? {})]);
-    return state.documents.value.filter(
-      (document) => document.libraryId && ids.has(document.libraryId)
-    );
-  }
   const stopActiveDocumentLoad = watch(
     () => {
       const document = documentForResourceId(state.selectedResourceId.value);
@@ -310,60 +280,6 @@ export function useWorkspaceResourceCoordinator(
     state.selectedResourceId.value = node.id;
     options.revealEditor();
   }
-  function clearEditorSelectionReferences() {
-    state.pendingEditorReferences.value = [];
-  }
-  function removeEditorSelectionReference(id: string) {
-    state.pendingEditorReferences.value =
-      state.pendingEditorReferences.value.filter(
-        (reference) => reference.id !== id
-      );
-  }
-  function insertEditorSelectionReference(reference: EditorTextReference) {
-    if (
-      state.pendingEditorReferences.value.some(
-        (item) =>
-          item.documentId === reference.documentId &&
-          item.start === reference.start &&
-          item.end === reference.end &&
-          item.text === reference.text
-      )
-    ) {
-      options.notifications.info("这段文稿已经插入输入框");
-      return;
-    }
-    if (
-      state.pendingEditorReferences.value.length >= PROMPT_ATTACHMENT_MAX_ITEMS
-    ) {
-      options.notifications.warning(
-        `每条消息最多插入 ${PROMPT_ATTACHMENT_MAX_ITEMS} 段文稿引用`
-      );
-      return;
-    }
-    state.pendingEditorReferences.value = [
-      ...state.pendingEditorReferences.value,
-      reference
-    ];
-  }
-  function locateEditorSelectionReference(reference: EditorTextReference) {
-    if (disposed) return;
-    const document = state.documents.value.find(
-      ({ id }) => id === reference.documentId
-    );
-    if (!document) {
-      removeEditorSelectionReference(reference.id);
-      options.notifications.warning("引用的文稿文件已不存在，已移除这条引用");
-      return;
-    }
-    generation += 1;
-    state.selectedResourceId.value =
-      resourceIdForDocumentId(document.id) ?? document.id;
-    options.revealEditor();
-    state.editorReferenceNavigation.value = {
-      requestId: ++referenceClock,
-      reference
-    };
-  }
   function dispose() {
     disposed = true;
     generation += 1;
@@ -372,27 +288,18 @@ export function useWorkspaceResourceCoordinator(
   }
   return {
     activeDocument,
-    activeAgentDocument: activeDocument,
-    activePromptDocument: activeDocument,
     activeEditorDraft,
     activeRightPanePreferenceKey,
     liveWorkspaceDocuments,
     liveDocument,
     documentForResourceId,
-    promptDocumentForResourceId: documentForResourceId,
     resourceIdForDocumentId,
     findResourceNodeIn,
     findResourceNodeWhere,
     resourceNode,
     ensureCatalogDocumentLoaded,
     ensureCatalogDocumentsLoaded,
-    hydratedCatalogSnapshot,
-    libraryCatalogContextDocuments,
     selectResource,
-    clearEditorSelectionReferences,
-    removeEditorSelectionReference,
-    insertEditorSelectionReference,
-    locateEditorSelectionReference,
     dispose
   };
 }

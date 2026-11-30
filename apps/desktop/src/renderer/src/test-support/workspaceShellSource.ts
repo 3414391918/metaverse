@@ -6,9 +6,7 @@ import tree from "../composables/shell/tree.ts?raw";
 import novel from "../composables/shell/novel.ts?raw";
 import novelTransactions from "../composables/shell/novelTransactions.ts?raw";
 import resources from "../composables/shell/resources.ts?raw";
-import conversations from "../composables/shell/conversations.ts?raw";
 import resourceActions from "../composables/shell/resourceActions.ts?raw";
-import proposals from "../composables/shell/proposals.ts?raw";
 import lifecycle from "../composables/shell/lifecycle.ts?raw";
 import template from "../components/WorkspaceShellContent.vue?raw";
 
@@ -22,9 +20,7 @@ export default [
   novel,
   novelTransactions,
   resources,
-  conversations,
   resourceActions,
-  proposals,
   lifecycle,
   template
 ]
@@ -33,8 +29,4 @@ export default [
   .replace(/\bshell\./gu, "")
   .replace(/\b(\w+): \1\b/gu, "$1")
   .replace(/\.\.\/\.\.\//gu, "./")
-  .replace(/deferShellAction\(\s*\(\) => (\w+)\s*\)/gu, "$1")
-  .replace(
-    /conversationRuntimeRegistryStorePort\(\s*(\w+)\s*\)/gu,
-    "conversationRuntimeRegistryStorePort($1)"
-  );
+  .replace(/deferShellAction\(\s*\(\) => (\w+)\s*\)/gu, "$1");

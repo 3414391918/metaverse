@@ -103,35 +103,6 @@ export function createCatalogDraftOverlay(
     editorDrafts.value = nextDrafts;
   }
 
-  function applyAcceptedAgentDocumentLocally(
-    payload: CatalogDocumentPayload,
-    savedProjectRevision: number | undefined,
-    draftAtAccept: EditorDraftState | undefined
-  ): void {
-    const persistedDocument = documents.value.find(
-      (document) => document.id === payload.id
-    );
-    if (persistedDocument && catalogDocumentReadDescriptor(persistedDocument)) {
-      loader.preserveAuthoritativeBodyForNextProjection(
-        payload.id,
-        payload.content,
-        savedProjectRevision
-      );
-    }
-    const currentDraft = editorDrafts.value[payload.id];
-    if (currentDraft && currentDraft === draftAtAccept) {
-      editorDrafts.value = {
-        ...editorDrafts.value,
-        [payload.id]: {
-          ...currentDraft,
-          title: payload.title,
-          content: payload.content
-        }
-      };
-    }
-    applyDocumentLocally(payload, savedProjectRevision);
-  }
-
   function restoreDraftAfterSaveFailure(
     document: WorkspaceDocument,
     payload: CatalogDocumentPayload
@@ -165,7 +136,6 @@ export function createCatalogDraftOverlay(
   }
   return {
     applyDocumentLocally,
-    applyAcceptedAgentDocumentLocally,
     restoreDraftAfterSaveFailure
   };
 }

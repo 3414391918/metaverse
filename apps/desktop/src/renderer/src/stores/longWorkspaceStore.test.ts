@@ -311,7 +311,6 @@ describe("long workspace store", () => {
     store.structureAgentsMd = "# 小说上下文";
     store.structureAgentsMdPending = true;
     store.mutationPending = true;
-    store.proposalApprovalPending = true;
     store.clearDialogTargets();
     expect(store.bookRenameTarget).toBeNull();
     expect(store.structureDialogOpen).toBe(false);
@@ -321,7 +320,6 @@ describe("long workspace store", () => {
 
     store.clear();
     expect(store.mutationPending).toBe(false);
-    expect(store.proposalApprovalPending).toBe(false);
     expect(store.activeBookId).toBeNull();
 
     store.dispose();

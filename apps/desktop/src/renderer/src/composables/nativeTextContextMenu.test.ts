@@ -29,8 +29,7 @@ describe("renderer native menu coordination", () => {
         kind: "editable",
         password: false,
         hasText: true,
-        hasSelection: true,
-        canInsertReference: false
+        hasSelection: true
       },
       valid
     });
@@ -55,38 +54,25 @@ describe("renderer native menu coordination", () => {
     return event;
   }
 
-  it("adds a local reference without sending manuscript contents across IPC", () => {
+  it("adds an illustration alongside the editor history menu", () => {
     const event = contextEvent();
-    const insert = vi.fn();
-    registerTextMenuExtension(event, { valid: () => true, insert });
-    send("menu_one", { phase: "prepare" });
-    expect(reply.mock.lastCall![0].payload.context.canInsertReference).toBe(
-      true
-    );
-    expect(JSON.stringify(reply.mock.calls)).not.toContain("reference");
-    send("menu_one", { phase: "action", action: "insertReference" });
-    expect(insert).toHaveBeenCalledOnce();
-    expect(reply.mock.lastCall![0].payload).toEqual({
-      phase: "actionReady",
-      action: "insertReference",
-      allowed: true,
-      handled: true
-    });
-  });
-  it("adds an illustration without replacing the reference or history extension", () => {
-    const event = contextEvent();
-    const insert = vi.fn();
+    const history = {
+      canUndo: () => true,
+      canRedo: () => true,
+      undo: vi.fn(),
+      redo: vi.fn()
+    };
     const add = vi.fn();
-    registerTextMenuExtension(event, { valid: () => true, insert });
+    registerTextMenuExtension(event, { valid: () => true, history });
     registerTextMenuIllustration(event, { valid: () => true, add });
     send("menu_illustration", { phase: "prepare" });
     expect(reply.mock.lastCall![0].payload.context).toMatchObject({
-      canInsertReference: true,
+      history: { canUndo: true, canRedo: true },
       canAddIllustration: true
     });
     send("menu_illustration", { phase: "action", action: "addIllustration" });
     expect(add).toHaveBeenCalledOnce();
-    expect(insert).not.toHaveBeenCalled();
+    expect(history.undo).not.toHaveBeenCalled();
     expect(reply.mock.lastCall![0].payload).toMatchObject({
       allowed: true,
       handled: true
@@ -165,8 +151,13 @@ describe("renderer native menu coordination", () => {
   });
 
   it("cancels the old menu when right-clicking a different field", () => {
-    const insert = vi.fn();
-    registerTextMenuExtension(contextEvent(), { valid: () => true, insert });
+    const history = {
+      canUndo: () => true,
+      canRedo: () => true,
+      undo: vi.fn(),
+      redo: vi.fn()
+    };
+    registerTextMenuExtension(contextEvent(), { valid: () => true, history });
     send("menu_old", { phase: "prepare" });
     contextEvent();
     expect(reply.mock.lastCall![0]).toMatchObject({
@@ -174,21 +165,26 @@ describe("renderer native menu coordination", () => {
       payload: { phase: "cancel" }
     });
     send("menu_new", { phase: "prepare" });
-    send("menu_old", { phase: "action", action: "insertReference" });
-    expect(insert).not.toHaveBeenCalled();
+    send("menu_old", { phase: "action", action: "undo" });
+    expect(history.undo).not.toHaveBeenCalled();
   });
 
-  it("releases references on owner unmount or document switch", () => {
-    const insert = vi.fn();
+  it("releases history actions on owner unmount or document switch", () => {
+    const history = {
+      canUndo: () => true,
+      canRedo: () => true,
+      undo: vi.fn(),
+      redo: vi.fn()
+    };
     const release = registerTextMenuExtension(contextEvent(), {
       valid: () => true,
-      insert
+      history
     });
     send("menu_unmount", { phase: "prepare" });
     release();
     expect(reply.mock.lastCall![0].payload.phase).toBe("cancel");
-    send("menu_unmount", { phase: "action", action: "insertReference" });
-    expect(insert).not.toHaveBeenCalled();
+    send("menu_unmount", { phase: "action", action: "undo" });
+    expect(history.undo).not.toHaveBeenCalled();
   });
 
   it("suppresses excluded targets and cancels on new input", () => {

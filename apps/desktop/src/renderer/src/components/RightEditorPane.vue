@@ -16,13 +16,8 @@ import {
   CATALOG_LIBRARY_OVERVIEW_MAX_CHARACTERS,
   type TextViewMode
 } from "@deepwrite/contracts";
-import type {
-  EditorTextReference,
-  EditorTextReferenceNavigation
-} from "../types/conversation";
 import type { EditorEntrySearchSource } from "../types/editorEntrySearch";
 import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
-import { resolveEditorTextReferenceRange } from "../utils/editorTextReferences";
 import {
   editorScrollMemoryKey,
   rememberEditorScrollPosition,
@@ -40,7 +35,7 @@ import {
 } from "../utils/fixedWorkspaceDocumentTitle";
 import { createTransientScrollbarController } from "../utils/transientScrollbar";
 import { uiMessage } from "../ui-feedback";
-import { useEditorSelectionInsertion } from "../composables/useEditorSelectionInsertion";
+import { useEditorHistoryMenu } from "../composables/useEditorHistoryMenu";
 import { useEditorSaveViewport } from "../composables/useEditorSaveViewport";
 import { useLongEditorScrollMemory } from "../composables/useLongEditorScrollMemory";
 import {
@@ -64,7 +59,6 @@ const props = defineProps<{
   document: WorkspaceDocument;
   resourceId: string;
   draftState: EditorDraftState | undefined;
-  locateReference?: EditorTextReferenceNavigation | undefined;
   locked: boolean;
   lockedLabel?: string | undefined;
   saving?: boolean;
@@ -82,7 +76,6 @@ const emit = defineEmits<{
   toggleRight: [];
   save: [payload: { id: string; title: string; content: string }];
   liveChange: [payload: { id: string; title: string; content: string }];
-  insertSelection: [reference: EditorTextReference];
   selectEntrySearchResult: [documentId: string];
   prepareEntrySearch: [];
 }>();
@@ -100,12 +93,7 @@ const nonWhitespaceCharacterCount = ref(
   countNonWhitespaceCharacters(content.value)
 );
 const dirty = ref(props.draftState?.dirty ?? false);
-const {
-  closeSelectionAction,
-  handleEditorContextMenu,
-  handlePreviewContextMenu
-} = useEditorSelectionInsertion({
-  allowReferences: false,
+const { closeSelectionAction, handleEditorContextMenu } = useEditorHistoryMenu({
   history: {
     canUndo: () => canUndo.value,
     canRedo: () => canRedo.value,
@@ -114,13 +102,9 @@ const {
   },
   source: () => ({
     resourceId: props.resourceId,
-    document: {
-      ...props.document,
-      title: title.value,
-      content: content.value
-    }
-  }),
-  insert: (reference) => emit("insertSelection", reference)
+    content: content.value,
+    documentId: props.document.id
+  })
 });
 const { resetToDefault, setViewMode, viewMode } = useTextViewMode({
   defaultMode: () => props.defaultViewMode
@@ -730,33 +714,6 @@ function handleWindowPointerDown(event: PointerEvent): void {
   }
 }
 
-async function locateEditorReference(
-  navigation: EditorTextReferenceNavigation | undefined
-): Promise<void> {
-  if (!navigation || navigation.reference.documentId !== props.document.id)
-    return;
-  setViewMode("edit");
-  closeSelectionAction();
-  await nextTick();
-  const input = editorInput.value;
-  if (!input) return;
-  const range = resolveEditorTextReferenceRange(
-    content.value,
-    navigation.reference
-  );
-  input.focus();
-  input.setSelectionRange(range.start, range.end, "forward");
-  scrollEditorToRange(input, range.start);
-}
-
-watch(
-  () => [props.locateReference?.requestId, props.document.id] as const,
-  () => {
-    void locateEditorReference(props.locateReference);
-  },
-  { flush: "post" }
-);
-
 onMounted(() => {
   globalThis.addEventListener("pointerdown", handleWindowPointerDown, true);
   void restoreDocumentScroll();
@@ -900,7 +857,6 @@ onBeforeUnmount(() => {
         v-else
         ref="documentPreview"
         class="document-preview transient-scrollbar"
-        @contextmenu="handlePreviewContextMenu"
         @scroll="handleDocumentScroll"
       >
         <MarkdownContent

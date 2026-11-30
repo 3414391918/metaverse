@@ -33,10 +33,8 @@ export interface GeneralSettingsCoordinatorOptions {
   storage: Storage;
   documentRoot: GeneralSettingsDocumentRoot;
   browserLanguage(): string;
-  applyApprovalMode(permissionMode: GeneralPermissionMode): void;
   scheduleDirtyAutoSave(): void;
   cancelAutoSave(): void;
-  resumeAutomaticAgentEdits(): void;
   notifications: GeneralSettingsNotifications;
 }
 
@@ -97,7 +95,6 @@ export function useGeneralSettingsCoordinator(
     const api = options.api();
     if (!api) {
       applyLanguage(options.settings.value.language);
-      options.applyApprovalMode(options.settings.value.permissionMode);
       options.publishLoaded(options.settings.value);
       return;
     }
@@ -129,7 +126,6 @@ export function useGeneralSettingsCoordinator(
       options.autoSaveEnabled.value = effectiveSettings.autoSave;
       options.publishLoaded(effectiveSettings);
       applyLanguage(effectiveSettings.language);
-      options.applyApprovalMode(effectiveSettings.permissionMode);
       if (shouldSave) queueSave();
     } catch (error: unknown) {
       loading = false;
@@ -137,7 +133,6 @@ export function useGeneralSettingsCoordinator(
       saveRequestedWhileLoading = false;
       if (disposed) return;
       applyLanguage(options.settings.value.language);
-      options.applyApprovalMode(options.settings.value.permissionMode);
       options.notifications.warning(
         error instanceof Error
           ? error.message
@@ -150,13 +145,7 @@ export function useGeneralSettingsCoordinator(
 
   function updatePermissionMode(permissionMode: GeneralPermissionMode): void {
     applyLocalPatch({ permissionMode });
-    options.applyApprovalMode(permissionMode);
     queueSave();
-    if (permissionMode === "auto-approve") {
-      queueMicrotask(() => {
-        if (!disposed) options.resumeAutomaticAgentEdits();
-      });
-    }
   }
 
   function updateAutoApproveCrossStageOperations(enabled: boolean): void {

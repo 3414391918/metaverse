@@ -47,8 +47,6 @@ function createHarness(overrides: HarnessOverrides = {}) {
   const saveBeforeLeaving = vi.fn(
     overrides.saveBeforeLeaving ?? (async () => true)
   );
-  const newLibraryConversation = vi.fn(),
-    newLongConversation = vi.fn();
   const listDirectory = vi.fn(
       overrides.loadDirectory ?? (async () => workspace("/workspace-a"))
     ),
@@ -88,9 +86,7 @@ function createHarness(overrides: HarnessOverrides = {}) {
     settingsStore,
     catalogSnapshot: shallowRef(null),
     actions: {
-      saveActiveLongEditorBeforeLeaving: saveBeforeLeaving,
-      newLibraryConversation,
-      newLongConversation
+      saveActiveLongEditorBeforeLeaving: saveBeforeLeaving
     },
     loaders,
     notifications: {
@@ -107,8 +103,6 @@ function createHarness(overrides: HarnessOverrides = {}) {
     activeLongBookId,
     settingsStore,
     saveBeforeLeaving,
-    newLibraryConversation,
-    newLongConversation,
     listDirectory,
     chooseDirectory,
     loaders,
@@ -201,17 +195,6 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     const blocked = createHarness({ saveBeforeLeaving: async () => false });
     await blocked.coordinator.openWorkspaceDialog("tools");
     expect(blocked.workspaceMainView.value).toBe("conversation");
-  });
-
-  it("routes new conversations using the current long-book identity", () => {
-    const harness = createHarness();
-
-    harness.coordinator.newConversation();
-    harness.activeLongBookId.value = "long-book";
-    harness.coordinator.newConversation();
-
-    expect(harness.newLibraryConversation).toHaveBeenCalledOnce();
-    expect(harness.newLongConversation).toHaveBeenCalledOnce();
   });
 
   it("blocks every feature navigation and all dependent loads when saving fails", async () => {

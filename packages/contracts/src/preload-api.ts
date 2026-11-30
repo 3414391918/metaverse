@@ -58,8 +58,6 @@ import type {
   UpdateLibraryGroupInput,
   UpdateLibraryInput
 } from "./catalog";
-import type { ChatAssistantConfigApi } from "./chat-assistant-config-api";
-import type { ConversationExportApi } from "./conversation-export";
 import type { FishAudioPreloadApi } from "./fish-audio";
 import type {
   GeneralSettings,
@@ -81,7 +79,6 @@ import type {
 import type { LongPreloadApi } from "./long-preload-api";
 import type { ResourceManagerApi } from "./resource-manager";
 import type { LongAgentId } from "./long-workspace";
-import type { ConversationPersistenceApi } from "./renderer-state";
 import type { SystemEventEnvelope, SystemHealthPayload } from "./system";
 import type { TextContextMenuPreloadApi } from "./text-context-menu";
 import type { UpdateState } from "./update";
@@ -94,7 +91,7 @@ import type {
   WriteWritingContextResult
 } from "./writing-context";
 export interface DeepWriteApi
-  extends TextContextMenuPreloadApi, ChatAssistantConfigApi {
+  extends TextContextMenuPreloadApi {
   fishAudio: FishAudioPreloadApi;
   toolLibrary: import("./tool-library").ToolLibraryApi;
   resourceManager?: ResourceManagerApi;
@@ -103,8 +100,6 @@ export interface DeepWriteApi
   system: {
     health(): Promise<SystemHealthPayload>;
   };
-  conversationPersistence?: ConversationPersistenceApi;
-  conversationExport?: ConversationExportApi;
   updates: {
     getState(): Promise<UpdateState>;
     check(): Promise<UpdateState>;

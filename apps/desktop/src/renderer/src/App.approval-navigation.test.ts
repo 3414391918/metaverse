@@ -7,7 +7,7 @@ import resourceTreeSource from "./composables/useWorkspaceResourceTreeCoordinato
 import editorStructureSource from "./composables/useLongEditorStructureSelection.ts?raw";
 import editorFileNavigationSource from "./composables/useLongEditorFileNavigation.ts?raw";
 
-describe("accepted approval navigation wiring", () => {
+describe("editor search navigation wiring", () => {
   it("does not bind retired approval cards in manual editors", () => {
     expect(appSource).not.toContain(
       '@locate-edit-proposal="locateAcceptedEditProposal"'
@@ -55,7 +55,7 @@ describe("accepted approval navigation wiring", () => {
     expect(coordinatorSource).toContain("await context.catalog.refresh()");
     expect(coordinatorSource).toContain("requestIsCurrent(requestId)");
     expect(appSource).toContain(
-      'uiMessage.warning("目标文件或所属条目已不存在，无法跳转。")'
+      'uiMessage.warning("目标条目已不存在，无法跳转。")'
     );
   });
 

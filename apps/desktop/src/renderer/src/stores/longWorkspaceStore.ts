@@ -144,9 +144,7 @@ export const useLongWorkspaceStore = defineStore("longWorkspace", () => {
   const bookListError = ref<string | null>(null);
   const workspaceLoading = ref(false);
   const workspaceLoadError = ref<string | null>(null);
-  const sendPreflightPending = ref(false);
   const mutationPending = ref(false);
-  const proposalApprovalPending = ref(false);
   const bookActionPending = ref(false);
   const manuscriptExportPending = ref(false);
 
@@ -554,9 +552,7 @@ export const useLongWorkspaceStore = defineStore("longWorkspace", () => {
   }
 
   function resetPendingState(): void {
-    sendPreflightPending.value = false;
     mutationPending.value = false;
-    proposalApprovalPending.value = false;
     bookActionPending.value = false;
     manuscriptExportPending.value = false;
   }
@@ -629,9 +625,7 @@ export const useLongWorkspaceStore = defineStore("longWorkspace", () => {
     bookListError,
     workspaceLoading,
     workspaceLoadError,
-    sendPreflightPending,
     mutationPending,
-    proposalApprovalPending,
     bookActionPending,
     manuscriptExportPending,
     continuationImportPreview,

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { createEnvelope, WindowFrameCommandSchema } from "@deepwrite/contracts";
 import { installWindowFrame } from "./window-frame";
-import { guardConversationWindowClose } from "./conversation-window-close";
 
 vi.mock("electron", () => ({ app: { quit: vi.fn() } }));
 function fixture() {
@@ -61,7 +60,6 @@ function fixture() {
     );
   return { window, contents, command, sender };
 }
-const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 beforeEach(() => vi.clearAllMocks());
 describe("window frame boundary and lifecycle", () => {
   it("rejects unknown actions, malformed envelopes and guest/subframe senders", () => {
@@ -93,44 +91,13 @@ describe("window frame boundary and lifecycle", () => {
     expect(f.window.isFullScreen()).toBe(true);
     expect(f.window.isMaximized()).toBe(false);
   });
-  it("waits for the existing close guard to save and does not bypass cancellation", async () => {
+  it("routes close and quit to the native window and app", async () => {
     const f = fixture();
-    let resolveSave!: () => void;
-    const flush = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveSave = resolve;
-        })
-    );
-    guardConversationWindowClose(f.window, {
-      skip: () => false,
-      flush,
-      onError: vi.fn()
-    });
     f.command("close");
-    await tick();
-    expect(flush).toHaveBeenCalledOnce();
-    expect(f.window.isDestroyed()).toBe(false);
-    resolveSave();
-    await tick();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(f.window.isDestroyed()).toBe(true);
-  });
-  it("keeps the window open when saving fails and routes quit through app.quit", async () => {
-    const f = fixture();
-    const onError = vi.fn();
-    guardConversationWindowClose(f.window, {
-      skip: () => false,
-      flush: async () => {
-        throw new Error("save failed");
-      },
-      onError
-    });
-    f.command("close");
-    await tick();
-    expect(onError).toHaveBeenCalledOnce();
-    expect(f.window.isDestroyed()).toBe(false);
-    f.command("quit");
-    await tick();
+    fixture().command("quit");
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(app.quit).toHaveBeenCalledOnce();
   });
 });

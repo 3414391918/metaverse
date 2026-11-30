@@ -29,8 +29,6 @@ import { longImpactConfirmationDescription } from "../utils/longImpactConfirmati
 import { longChapterImageUrl } from "../utils/longChapterImageUrl";
 import { countNonWhitespaceCharacters } from "../utils/boundedTextHistory";
 import { handleHorizontalOverflowWheel } from "../utils/horizontalOverflow";
-import { resolveEditorTextReferenceRange } from "../utils/editorTextReferences";
-import type { EditorTextReference } from "../types/conversation";
 import {
   isEditableLongFile,
   resolveLongWorkspaceApi,
@@ -59,7 +57,7 @@ import {
   useLongEditorDeleteDialogs,
   type LongNavigationDeleteTarget
 } from "../composables/useLongEditorDeleteDialogs";
-import { useEditorSelectionInsertion } from "../composables/useEditorSelectionInsertion";
+import { useEditorHistoryMenu } from "../composables/useEditorHistoryMenu";
 import {
   useLongEditorDocumentSession,
   type LongDocumentState,
@@ -100,7 +98,6 @@ const emit = defineEmits<{
   collapse: [];
   toggleRight: [];
   saved: [result: LongWriteDocumentResult];
-  insertSelection: [reference: EditorTextReference];
   contextChange: [
     context: {
       bookId: string;
@@ -1125,12 +1122,7 @@ const activeEditorScrollMemoryKey = computed(() =>
 const currentReferenceDocumentId = computed(
   () => currentSelectionFile.value?.file.id ?? activeEditorScrollMemoryKey.value
 );
-const {
-  closeSelectionAction,
-  handleEditorContextMenu,
-  handlePreviewContextMenu
-} = useEditorSelectionInsertion({
-  allowReferences: false,
+const { handleEditorContextMenu } = useEditorHistoryMenu({
   history: {
     canUndo: () => canUndo.value,
     canRedo: () => canRedo.value,
@@ -1140,18 +1132,12 @@ const {
   source: () => {
     const selection = props.selection;
     if (!selection || !canUseTextTools.value) return undefined;
-    const format = currentDocumentFormat.value;
     return {
-      resourceId: `${props.bookId}:${selection.key}`,
-      document: {
-        id: currentReferenceDocumentId.value,
-        title: currentDocumentTitle.value,
-        path: [...selection.breadcrumbs, ...(format ? [format] : [])],
-        content: currentVisibleContent.value
-      }
+      resourceId: selection.key,
+      documentId: currentReferenceDocumentId.value,
+      content: currentVisibleContent.value
     };
-  },
-  insert: (reference) => emit("insertSelection", reference)
+  }
 });
 const {
   handleScroll: handleEditorScroll,
@@ -1443,45 +1429,11 @@ function captureForeshadowingFocus(): LongForeshadowingFocus {
   );
 }
 
-async function locateEditorReference(
-  reference: EditorTextReference
-): Promise<boolean> {
-  closeSelectionAction();
-  if (reference.documentId !== currentReferenceDocumentId.value) {
-    const isCurrentSelectionFile = props.selection?.files.some(
-      ({ file }) => file.id === reference.documentId
-    );
-    if (!isCurrentSelectionFile || !(await focusFile(reference.documentId))) {
-      return false;
-    }
-  }
-
-  setViewMode("edit");
-  await nextTick();
-  const range = resolveEditorTextReferenceRange(
-    currentVisibleContent.value,
-    reference
-  );
-  if (currentIsDraftBody.value) {
-    focusVisualRange(range.start, range.end, true);
-    return true;
-  }
-  const input = editorInput.value;
-  if (!input || reference.documentId !== currentReferenceDocumentId.value) {
-    return false;
-  }
-  input.focus();
-  input.setSelectionRange(range.start, range.end, "forward");
-  findApi.scrollEditorToRange(input, range.start);
-  return true;
-}
-
 defineExpose({
   saveAllChanges,
   selectBookLineVolume,
   focusFile,
   focusTarget,
-  locateEditorReference,
   captureNavigationSelection,
   captureForeshadowingFocus,
   ensureDocumentsLoaded
@@ -2260,7 +2212,6 @@ onBeforeUnmount(() => {
           @visual-input="recordVisualInput"
           @keydown="handleEditorKeydown"
           @contextmenu="handleEditorContextMenu"
-          @preview-contextmenu="handlePreviewContextMenu"
           @editor-element-change="setEditorInputElement"
           @preview-element-change="setDocumentPreviewElement"
           @editor-scroll="handleEditorScroll"
@@ -2268,6 +2219,7 @@ onBeforeUnmount(() => {
           @illustration-deleted="illustrations.acceptDeletion"
           @illustration-busy="illustrationWritePending = $event"
           @video-added="illustrations.acceptVideo"
+          @audio-changed="illustrations.acceptAudioChange"
           @video-deleted="illustrations.acceptVideoDeletion"
         />
         <div

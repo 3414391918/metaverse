@@ -51,10 +51,8 @@ function harness(
 ) {
   const settings = shallowRef<GeneralSettings>(createDefaultGeneralSettings());
   const autoSaveEnabled = ref(false);
-  const applyApprovalMode = vi.fn();
   const scheduleDirtyAutoSave = vi.fn();
   const cancelAutoSave = vi.fn();
-  const resumeAutomaticAgentEdits = vi.fn();
   const warning = vi.fn();
   const publishLoaded = vi.fn((loaded: GeneralSettings) => {
     settings.value = loaded;
@@ -82,19 +80,15 @@ function harness(
     storage: overrides.storage ?? storage(),
     documentRoot: root,
     browserLanguage: () => "zh-Hans-CN",
-    applyApprovalMode,
     scheduleDirtyAutoSave,
     cancelAutoSave,
-    resumeAutomaticAgentEdits,
     notifications: { warning }
   });
   return {
     api,
-    applyApprovalMode,
     autoSaveEnabled,
     cancelAutoSave,
     coordinator,
-    resumeAutomaticAgentEdits,
     root,
     publishLoaded,
     scheduleDirtyAutoSave,
@@ -152,14 +146,13 @@ describe("general settings coordinator", () => {
   });
 
   it("applies local defaults when the desktop API is unavailable", async () => {
-    const { coordinator, applyApprovalMode, root } = harness({ api: null });
+    const { coordinator, root } = harness({ api: null });
     await coordinator.load();
 
     expect(root).toMatchObject({
       lang: "zh-Hans-CN",
       dataset: { appLanguage: "auto" }
     });
-    expect(applyApprovalMode).toHaveBeenCalledWith("auto-approve");
   });
 
   it("migrates an enabled legacy auto-save preference exactly once", async () => {
@@ -286,29 +279,14 @@ describe("general settings coordinator", () => {
     );
   });
 
-  it("resumes automatic edits only after switching to auto approval", async () => {
-    const { coordinator, applyApprovalMode, resumeAutomaticAgentEdits } =
-      harness();
-
-    coordinator.updatePermissionMode("request-approval");
-    await Promise.resolve();
-    expect(resumeAutomaticAgentEdits).not.toHaveBeenCalled();
-    coordinator.updatePermissionMode("auto-approve");
-    await Promise.resolve();
-
-    expect(applyApprovalMode).toHaveBeenLastCalledWith("auto-approve");
-    expect(resumeAutomaticAgentEdits).toHaveBeenCalledOnce();
-  });
-
   it("persists cross-stage auto approval without changing proposal approval mode", async () => {
-    const { coordinator, settings, api, applyApprovalMode } = harness();
+    const { coordinator, settings, api } = harness();
 
     coordinator.updateAutoApproveCrossStageOperations(true);
     await coordinator.drain();
 
     expect(settings.value.autoApproveCrossStageOperations).toBe(true);
     expect(settings.value.permissionMode).toBe("auto-approve");
-    expect(applyApprovalMode).not.toHaveBeenCalled();
     expect(api?.save).toHaveBeenCalledWith(
       expect.objectContaining({ autoApproveCrossStageOperations: true })
     );

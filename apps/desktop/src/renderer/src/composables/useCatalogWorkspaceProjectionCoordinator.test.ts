@@ -5,7 +5,6 @@ import type {
 import { ref, shallowRef } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import type { CatalogWorkspaceProjection } from "../data/catalogWorkspace";
-import type { AgentConversationController } from "./useAgentConversation";
 import type {
   EditorDraftState,
   ResourceTreeSection,
@@ -114,26 +113,6 @@ function projection(
   };
 }
 
-function pendingConversation(): AgentConversationController {
-  return {
-    messages: ref([
-      {
-        id: "message-1",
-        role: "assistant",
-        content: "",
-        editProposals: [
-          {
-            id: "proposal-1",
-            runId: "run-1",
-            approvalMode: "auto-approve",
-            status: "pending"
-          }
-        ]
-      }
-    ])
-  } as unknown as AgentConversationController;
-}
-
 function createHarness(
   options: {
     snapshots?: readonly CatalogIndexSnapshot[];
@@ -141,7 +120,6 @@ function createHarness(
     drafts?: Record<string, EditorDraftState>;
     selectedResourceId?: string;
     activeCreationResourceId?: string;
-    conversations?: readonly AgentConversationController[];
     aggregateSnapshots?: readonly CatalogSnapshot[];
     indexLoader?: CatalogWorkspaceProjectionCoordinatorOptions["index"]["ensureSnapshot"];
     api?: CatalogWorkspaceProjectionCoordinatorOptions["api"];
@@ -158,8 +136,6 @@ function createHarness(
   );
   const selectedResourceId = ref(options.selectedResourceId ?? "");
   const activeCreationResourceId = ref(options.activeCreationResourceId ?? "");
-  const microtasks: Array<() => void> = [];
-  const resume = vi.fn();
   const reconcileProjection = vi.fn((next: CatalogWorkspaceProjection) => {
     documents.value = [...next.workspaceDocuments];
     return {
@@ -212,15 +188,6 @@ function createHarness(
       drafts,
       selectedResourceId
     },
-    proposals: {
-      all: () => options.conversations ?? [],
-      resume
-    },
-    scheduler: {
-      queueMicrotask(task) {
-        microtasks.push(task);
-      }
-    },
     notifications
   });
   return {
@@ -229,15 +196,10 @@ function createHarness(
     coordinator,
     documents,
     drafts,
-    flushMicrotasks() {
-      while (microtasks.length > 0) microtasks.shift()!();
-    },
     index,
-    microtasks,
     notifications,
     projected,
     reconcileProjection,
-    resume,
     selectedResourceId,
     snapshot
   };
@@ -333,14 +295,13 @@ describe("useCatalogWorkspaceProjectionCoordinator", () => {
     expect(harness.reconcileProjection).toHaveBeenCalledTimes(2);
   });
 
-  it("silently invalidates late work and queued proposal resume after disposal", async () => {
+  it("silently invalidates late work after disposal", async () => {
     const pendingIndex = deferred<CatalogIndexSnapshot>();
     const index = vi.fn(() => pendingIndex.promise);
     const harness = createHarness({
       snapshots: [],
       projections: new Map([[1, projection()]]),
-      api: () => ({ index, snapshot: vi.fn() }),
-      conversations: [pendingConversation()]
+      api: () => ({ index, snapshot: vi.fn() })
     });
 
     const loading = harness.coordinator.loadSnapshot();
@@ -348,22 +309,9 @@ describe("useCatalogWorkspaceProjectionCoordinator", () => {
     pendingIndex.resolve(catalogSnapshot(1));
 
     await expect(loading).resolves.toBe(false);
-    harness.flushMicrotasks();
     expect(harness.reconcileProjection).not.toHaveBeenCalled();
     expect(harness.notifications.error).not.toHaveBeenCalled();
     expect(harness.notifications.warning).not.toHaveBeenCalled();
-    expect(harness.resume).not.toHaveBeenCalled();
-  });
-
-  it("invalidates an already queued proposal resume when disposed", async () => {
-    const harness = createHarness({ conversations: [pendingConversation()] });
-
-    await harness.coordinator.loadSnapshot();
-    expect(harness.microtasks).toHaveLength(1);
-    harness.coordinator.dispose();
-    harness.flushMicrotasks();
-
-    expect(harness.resume).not.toHaveBeenCalled();
   });
 
   it("returns false without selecting or reporting when the desktop API is absent", async () => {

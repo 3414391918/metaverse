@@ -49,3 +49,8 @@
   border-radius: 8px;
   background: #000;
 }
+
+.chapter-visual-audio {
+  max-width: 100%;
+  margin: 0.5rem 0;
+}

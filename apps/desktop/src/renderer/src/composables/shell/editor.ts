@@ -36,14 +36,6 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
       drafts: ports.state.editorDrafts,
       selectedResourceId: ports.state.selectedResourceId
     },
-    proposals: {
-      all: () => ports.conversations.allConversations(),
-      resume: (candidates) =>
-        ports.proposals.resumeRecoveredAutomaticAgentEdits(candidates)
-    },
-    scheduler: {
-      queueMicrotask: (task) => queueMicrotask(task)
-    },
     notifications: uiMessage
   });
 
@@ -52,8 +44,6 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
     notifyRecoveredDrafts,
     recordRecoveredDraftCount,
     reconciledProjection: reconciledCatalogProjection,
-    resumeRecoveredAutomaticEditsIfNeeded:
-      resumeRecoveredAutomaticAgentEditsIfNeeded,
     dispose: disposeCatalogWorkspaceProjection
   } = catalogWorkspaceProjection;
 
@@ -61,7 +51,6 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
     savingDocumentIds,
     saveConflict,
     saveConflictSubmitting,
-    applyAcceptedAgentDocumentLocally,
     applySavedLibraryEntry,
     applyUpdatedCatalogLibrary,
     applyCreatedLibraryEntry,
@@ -103,14 +92,7 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
     timer: window,
     persist: persistEditorDocumentWithOutcome,
     isConflicted: () => saveConflict.value !== null,
-    isWriteBlocked: (document) =>
-      savingDocumentIds.value.size > 0 ||
-      ports.state.documentHasAgentRunWriteBarrier(document) ||
-      ports.state.acceptingAgentEditDocumentIds.value.has(document.id) ||
-      (document.workspaceId !== undefined &&
-        ports.state.acceptingAgentEditWorkspaceIds.value.has(
-          document.workspaceId
-        )),
+    isWriteBlocked: () => savingDocumentIds.value.size > 0,
     onUnexpectedError: (error) =>
       uiMessage.error(
         error instanceof Error ? error.message : "保存编辑器草稿失败。"
@@ -139,12 +121,8 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
     storage: window.localStorage,
     documentRoot: document.documentElement,
     browserLanguage: () => navigator.language,
-    applyApprovalMode: deferShellAction(
-      () => ports.conversations.applyDefaultApprovalMode
-    ),
     scheduleDirtyAutoSave: scheduleDirtyEditorDraftsForAutoSave,
     cancelAutoSave: cancelEditorAutoSave,
-    resumeAutomaticAgentEdits: resumeRecoveredAutomaticAgentEditsIfNeeded,
     notifications: uiMessage
   });
 
@@ -209,11 +187,9 @@ export function useShellEditor(ports: ShellRuntimePorts): EditorRuntime {
     loadCatalogSnapshot,
     recordRecoveredDraftCount,
     reconciledCatalogProjection,
-    resumeRecoveredAutomaticAgentEditsIfNeeded,
     disposeCatalogWorkspaceProjection,
     saveConflict,
     saveConflictSubmitting,
-    applyAcceptedAgentDocumentLocally,
     applyUpdatedCatalogLibrary,
     isCatalogConflict,
     persistEditorDocument,

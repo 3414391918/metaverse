@@ -14,6 +14,11 @@ import {
   readClipboardImage
 } from "./chapter-images-api";
 import {
+  readChapterAudio,
+  replaceChapterAudio,
+  deleteChapterAudio
+} from "./chapter-audio-api";
+import {
   readChapterVideo,
   addChapterVideo,
   replaceChapterVideo,
@@ -70,6 +75,9 @@ export const long: DeepWriteApi["long"] = {
   copyChapterImage,
   copyChapterImagePath,
   readClipboardImage,
+  readChapterAudio,
+  replaceChapterAudio,
+  deleteChapterAudio,
   readChapterVideo,
   addChapterVideo,
   replaceChapterVideo,

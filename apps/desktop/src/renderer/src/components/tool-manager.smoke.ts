@@ -40,6 +40,14 @@ export async function runToolManagerRendererSmoke() {
   };
   const editor = () =>
     host.querySelector<HTMLTextAreaElement>(".tool-code-panel textarea")!;
+  function openTool(id: string) {
+    const title = before.tools.find((tool) => tool.id === id)?.name;
+    const card = [...host.querySelectorAll<HTMLButtonElement>(".tool-card")].find(
+      (item) => title && item.querySelector("strong")?.textContent === title
+    );
+    if (!card) throw new Error(`Missing tool card: ${id}`);
+    card.click();
+  }
   const current = (id: string) =>
     host.querySelector(".tool-detail-heading h2")?.textContent ===
       before.tools.find((item) => item.id === id)?.name && !editor()?.disabled;
@@ -56,10 +64,7 @@ export async function runToolManagerRendererSmoke() {
   try {
     application.mount(host);
     await wait(() => Boolean(host.querySelector(".tool-card:not(:disabled)")));
-    const creation = [
-      ...host.querySelectorAll<HTMLButtonElement>(".tool-card")
-    ].find((item) => item.querySelector("strong")?.textContent === "创作工具")!;
-    creation.click();
+    openTool("creation");
     await wait(() => Boolean(current("creation")));
     const original = await api.read({ toolId: "creation", path: "SKILL.md" });
     edit(editor(), original.content + "\n界面保存验收。\n");
@@ -78,15 +83,13 @@ export async function runToolManagerRendererSmoke() {
       throw new Error("Tool save did not persist");
     button("← 返回工具列表").click();
     await wait(() => Boolean(host.querySelector(".tool-card:not(:disabled)")));
-    const illustration = [
-      ...host.querySelectorAll<HTMLButtonElement>(".tool-card")
-    ].find(
-      (item) =>
-        item.querySelector("strong")?.textContent === "插图工具（常规版）"
-    )!;
-    illustration.click();
+    openTool("illustration");
     await wait(() => Boolean(current("illustration")));
-    button("创作工具 →").click();
+    const related = [...host.querySelectorAll<HTMLButtonElement>(".tool-relation-list button")].find(
+      (item) => item.querySelector("span")?.textContent === before.tools.find((tool) => tool.id === "creation")?.name
+    );
+    if (!related || related.disabled) throw new Error("Creation tool relation unavailable");
+    related.click();
     await wait(() => Boolean(current("creation")));
     button("← 返回上一工具").click();
     await wait(() => Boolean(current("illustration")));

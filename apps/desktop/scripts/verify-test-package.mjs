@@ -205,18 +205,9 @@ try {
     );
     executable = join(mountedApp, "Contents", "MacOS", "DeepWrite");
   }
-  for (const reopened of [false, true]) {
-    const summary = await runPackagedSmoke(
-      executable,
-      appDir,
-      smokeUserData,
-      targetPlatform
-    );
-    validateSmokeSummary(summary, reopened);
-    console.log(
-      `PACKAGE_CONVERSATION_SMOKE_OK reopened=${reopened} chunkPages=${summary.conversation.chunkPages} metadataChunkPages=${summary.conversation.metadataChunkPages}`
-    );
-  }
+  const summary = await runPackagedSmoke(executable, appDir, smokeUserData, targetPlatform);
+  validateSmokeSummary(summary);
+  console.log("Packaged application smoke passed.");
 } catch (error) {
   failures.push(error);
 } finally {

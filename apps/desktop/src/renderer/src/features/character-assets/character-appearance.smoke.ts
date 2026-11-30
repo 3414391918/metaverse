@@ -251,16 +251,12 @@ export async function runDescribedCharacterAppearanceRendererSmoke() {
   await nextTick();
   if (document.querySelector('button[aria-label="选择参考角色"]'))
     throw new Error("Described creation still requires a manual reference");
-  const submit = [
-    ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
-  ].find((button) => button.textContent?.trim() === "确认并生成提示词");
-  if (!submit || submit.disabled) {
-    const references =
-      await window.deepwrite!.long.getCharacterAppearanceReferences(input);
-    throw new Error(
-      `Described submit unavailable; references=${references.characters.map((item) => item.name).join(",")}`
-    );
-  }
+  await until(
+    () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        .some((button) => button.textContent?.trim() === "确认并生成提示词" && !button.disabled),
+    "loaded appearance template"
+  );
   clickText(document.querySelector('[role="dialog"]')!, "确认并生成提示词");
   await until(
     () =>

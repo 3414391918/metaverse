@@ -48,7 +48,6 @@ function fixture() {
     password: false,
     hasSelection: true,
     hasText: true,
-    canInsertReference: true,
     history: { canUndo: true, canRedo: true }
   };
   function open() {

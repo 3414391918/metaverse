@@ -273,3 +273,45 @@ describe("FishAudioService", () => {
     expect(requester).not.toHaveBeenCalled();
   });
 });
+
+describe("chapter voice tool", () => {
+  const request = { action: "design", title: "林舟", instruction: "年轻清亮" } as const;
+  const signal = new AbortController().signal;
+  it("reuses managed voices and uses their model ID for synthesis with the saved key", async () => {
+    const { instance } = await service();
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer sk-test-only");
+      if (url.includes("self=true")) return Response.json({ items: [{ _id: "id-1", title: "林舟" }] });
+      expect(url).toBe("https://api.fish.audio/v1/tts");
+      expect(JSON.parse(String(init?.body))).toEqual({ text: "你好！", reference_id: "id-1", format: "mp3" });
+      return new Response(Buffer.from("ID3-test"));
+    });
+    const voice = await instance.executeVoiceTool(request, fetcher, signal);
+    expect(voice).toEqual({ id: "id-1", title: "林舟" });
+    const audio = await instance.executeVoiceTool({ action: "synthesize", voiceId: "id-1", text: "你好！" }, fetcher, signal);
+    expect(audio).toEqual(Buffer.from("ID3-test"));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("registers the generated candidate once even when two lines need the same new voice", async () => {
+    const { instance } = await service();
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("self=true")) return Response.json({ items: [] });
+      if (url.endsWith("/v1/voice-design")) {
+        expect(JSON.parse(String(init?.body))).toEqual({ language: "zh", instruction: "年轻清亮", n: 1 });
+        expect(new Headers(init?.headers).get("model")).toBe("voice-design-1");
+        return Response.json({ candidates: [{ audio_base64: Buffer.from("sample").toString("base64"), signature: "sig", text: "你好" }] });
+      }
+      expect(url).toBe("https://api.fish.audio/model");
+      const form = init?.body as FormData;
+      expect(await (form.get("voices") as File).text()).toBe("sample");
+      expect(form.get("texts")).toBe("你好");
+      expect(form.get("voice_design_signatures")).toBe("sig");
+      expect(form.get("visibility")).toBe("private");
+      return Response.json({ _id: "designed-id" });
+    });
+    const results = await Promise.all([instance.executeVoiceTool(request, fetcher, signal), instance.executeVoiceTool(request, fetcher, signal)]);
+    expect(results).toEqual(Array(2).fill({ id: "designed-id", title: "林舟" }));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});

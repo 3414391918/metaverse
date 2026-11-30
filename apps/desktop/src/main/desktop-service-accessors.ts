@@ -1,5 +1,4 @@
 import type { createDesktopServices } from "./desktop-services";
-import type { ChatAssistantProjectConfigStore } from "./chat-assistant-project-config-store";
 import type { AgentTeamConfigStore } from "./agent-team-config-store";
 import type { LibraryAgentConfigStore } from "./library-agent-config-store";
 import type { LongAgentConfigStore } from "./long-agent-config-store";
@@ -13,14 +12,6 @@ type DesktopServices = ReturnType<typeof createDesktopServices>;
 export function createDesktopServiceAccessors(
   getServices: () => Partial<DesktopServices>
 ) {
-  function requireChatAssistantProjectConfigStore(): ChatAssistantProjectConfigStore {
-    const chatAssistantProjectConfigStore =
-      getServices().chatAssistantProjectConfigStore;
-    if (!chatAssistantProjectConfigStore) {
-      throw new Error("聊天助手项目配置存储尚未初始化。");
-    }
-    return chatAssistantProjectConfigStore;
-  }
   function requireAgentTeamConfigStore(): AgentTeamConfigStore {
     const agentTeamConfigStore = getServices().agentTeamConfigStore;
     if (!agentTeamConfigStore) {
@@ -79,7 +70,6 @@ export function createDesktopServiceAccessors(
     return service;
   }
   return {
-    requireChatAssistantProjectConfigStore,
     requireAgentTeamConfigStore,
     requireLibraryAgentConfigStore,
     requireLongAgentConfigStore,

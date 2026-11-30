@@ -47,6 +47,8 @@ import { configurationDirectory } from "../storage-paths";
 
 export class WorkspaceDirectoryStore {
   readonly settingsPath: string;
+  onSelectionSaved?: (path: string | null) => Promise<void>;
+  isTransientMigrationEntry?: (workspace: string, entry: string) => Promise<boolean>;
   private writeChain: Promise<void> = Promise.resolve();
 
   constructor(userDataPath: string) {
@@ -367,7 +369,7 @@ export class WorkspaceDirectoryStore {
         throw new Error("迁移来源目录与目标目录不能相同或相互包含。");
       }
       const entries = await readdir(target);
-      if (entries.length > 0) {
+      if (entries.length > 1 || (entries.length === 1 && !await this.isTransientMigrationEntry?.(target, entries[0]!))) {
         throw new Error("目标目录必须为空目录，已有数据不会被覆盖。");
       }
       await copyWorkspaceData(source, target);
@@ -394,5 +396,6 @@ export class WorkspaceDirectoryStore {
       mode: 0o600
     });
     await rename(temporary, this.settingsPath);
+    await this.onSelectionSaved?.(disk.path);
   }
 }

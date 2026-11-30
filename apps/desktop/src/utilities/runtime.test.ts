@@ -93,11 +93,8 @@ describe("utility runtime (Core only)", () => {
     deliverSignal("SIGINT");
     deliverSignal("SIGINT");
     const command = createEnvelope(
-      "rendererState.save",
-      {
-        key: "conversation-preferences:shutdown-test",
-        value: { draft: "shutdown regression fixture" }
-      },
+      "catalog.index",
+      {},
       { id: "final_save" }
     );
     port.dispatch({

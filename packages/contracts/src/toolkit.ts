@@ -57,6 +57,8 @@ export const WorkspaceToolRequestSchema = z
       "appearance.prompt",
       "appearance.prepare",
       "appearance.delete",
+      "dialogue.audio.inspect",
+      "dialogue.audio.insert",
       "illustration.add",
       "illustration.delete",
       "illustration.references",
@@ -115,6 +117,21 @@ export const ToolkitSearchInputSchema = z
       .optional()
   })
   .strict();
+export const ToolkitDialogueAnchorSchema = z
+  .object({
+    chapterCardId: LongChapterCardIdSchema,
+    expectedSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    offset: z.number().int().nonnegative(),
+    quote: z
+      .string()
+      .min(1)
+      .refine((text) => text.trim().length > 0)
+  })
+  .strict();
+export const ToolkitInsertDialogueAudioSchema =
+  ToolkitDialogueAnchorSchema.extend({
+    audioPath: ToolkitDirectorySchema
+  });
 export const ToolkitAddIllustrationInputSchema = z
   .object({
     chapterCardId: LongChapterCardIdSchema,
@@ -214,6 +231,8 @@ const workspaceSchemas = {
   "appearance.prompt": ToolkitAppearancePromptInputSchema,
   "appearance.prepare": LongPrepareCharacterAppearanceDirectoryInputSchema,
   "appearance.delete": LongDeleteCharacterAppearanceInputSchema,
+  "dialogue.audio.inspect": ToolkitDialogueAnchorSchema,
+  "dialogue.audio.insert": ToolkitInsertDialogueAudioSchema,
   "illustration.add": ToolkitAddIllustrationInputSchema,
   "illustration.delete": ToolkitDeleteIllustrationInputSchema,
   "illustration.references": ToolkitIllustrationReferencesInputSchema,
@@ -243,6 +262,8 @@ export function describeWorkspaceToolSchema(rawName: unknown) {
       "appearance.prompt",
       "appearance.prepare",
       "appearance.delete",
+      "dialogue.audio.inspect",
+      "dialogue.audio.insert",
       "illustration.add",
       "illustration.delete",
       "illustration.references",

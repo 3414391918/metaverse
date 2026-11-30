@@ -33,15 +33,6 @@ function summary() {
         confirmedDelete: true
       }
     },
-    conversation: {
-      status: "ok",
-      staged: true,
-      reopened: false,
-      chunkPages: 3,
-      metadataChunkPages: 4,
-      unknownRetained: true,
-      proposalRetained: true
-    },
     chapterImages: {
       status: "ok",
       copied: true,
@@ -63,13 +54,6 @@ function summary() {
 }
 
 describe("packaged persistence smoke acceptance", () => {
-  it("requires the database path to have been exercised instead of accepting utility health alone", () => {
-    const { conversation: _conversation, ...oldSummary } = summary();
-    expect(() => validateSmokeSummary(oldSummary, false)).toThrow(
-      "invalid smoke summary"
-    );
-    expect(() => validateSmokeSummary(summary(), false)).not.toThrow();
-  });
   it("requires a single healthy Core worker and rejects retired agent/tool workers", () => {
     const multiWorker = summary();
     multiWorker.health.workers = [
@@ -77,59 +61,47 @@ describe("packaged persistence smoke acceptance", () => {
       { name: "agent", status: "ok", pid: 2, details: {} },
       { name: "tool", status: "ok", pid: 3, details: {} }
     ];
-    expect(() => validateSmokeSummary(multiWorker, false)).toThrow(
+    expect(() => validateSmokeSummary(multiWorker)).toThrow(
       "invalid smoke summary"
     );
     const unhealthy = summary();
     unhealthy.health.workers[0].status = "error";
-    expect(() => validateSmokeSummary(unhealthy, false)).toThrow(
+    expect(() => validateSmokeSummary(unhealthy)).toThrow(
       "invalid smoke summary"
     );
   });
   it("requires unified creation and both renderer smokes to cross the real application IPC routes", () => {
     const { unifiedCreation: _creation, ...missing } = summary();
-    expect(() => validateSmokeSummary(missing, false)).toThrow(
+    expect(() => validateSmokeSummary(missing)).toThrow(
       "invalid smoke summary"
     );
     for (const field of ["created", "retiredApisAbsent"]) {
       const incomplete = summary();
       incomplete.unifiedCreation[field] = false;
-      expect(() => validateSmokeSummary(incomplete, false)).toThrow(
+      expect(() => validateSmokeSummary(incomplete)).toThrow(
         "invalid smoke summary"
       );
     }
     for (const field of ["promptTemplates", "tools"]) {
       const incomplete = summary();
       incomplete.unifiedCreation[field] = { status: "error" };
-      expect(() => validateSmokeSummary(incomplete, false)).toThrow(
+      expect(() => validateSmokeSummary(incomplete)).toThrow(
         "invalid smoke summary"
       );
     }
   });
   it("requires chapter image and character appearance packaged flows to complete", () => {
     const { chapterImages: _images, ...noImages } = summary();
-    expect(() => validateSmokeSummary(noImages, false)).toThrow(
+    expect(() => validateSmokeSummary(noImages)).toThrow(
       "invalid smoke summary"
     );
     const { characterAppearances: _appearances, ...noAppearances } = summary();
-    expect(() => validateSmokeSummary(noAppearances, false)).toThrow(
+    expect(() => validateSmokeSummary(noAppearances)).toThrow(
       "invalid smoke summary"
     );
     const stale = summary();
     stale.chapterImages.staleRejected = false;
-    expect(() => validateSmokeSummary(stale, false)).toThrow(
-      "invalid smoke summary"
-    );
-  });
-  it("requires the second application launch to read the previously committed profile", () => {
-    const result = summary();
-    expect(() => validateSmokeSummary(result, true)).toThrow(
-      "invalid smoke summary"
-    );
-    result.conversation.reopened = true;
-    expect(() => validateSmokeSummary(result, true)).not.toThrow();
-    delete result.conversation.metadataChunkPages;
-    expect(() => validateSmokeSummary(result, true)).toThrow(
+    expect(() => validateSmokeSummary(stale)).toThrow(
       "invalid smoke summary"
     );
   });

@@ -1,3 +1,4 @@
+import { dialogueAudio } from "../../apps/desktop/src/utilities/long-project-store/dialogue-audio";
 import { dirname, isAbsolute, join } from "node:path";
 import {
   CHARACTER_APPEARANCE_TEMPLATE_NAME,
@@ -18,6 +19,8 @@ import {
   ToolkitWriteInputSchema,
   ToolkitSearchInputSchema,
   ToolkitAddIllustrationInputSchema,
+  ToolkitDialogueAnchorSchema,
+  ToolkitInsertDialogueAudioSchema,
   ToolkitDeleteIllustrationInputSchema,
   ToolkitIllustrationReferencesInputSchema,
   ToolkitCharacterAssetsInputSchema,
@@ -479,6 +482,18 @@ export async function runWorkspaceAction(
         ctx,
         directory,
         LongDeleteCharacterAppearanceInputSchema.parse(characterInput)
+      );
+    case "dialogue.audio.inspect":
+      return dialogueAudio(
+        ctx,
+        directory,
+        ToolkitDialogueAnchorSchema.parse(input)
+      );
+    case "dialogue.audio.insert":
+      return dialogueAudio(
+        ctx,
+        directory,
+        ToolkitInsertDialogueAudioSchema.parse(input)
       );
     case "illustration.add": {
       const parsed = ToolkitAddIllustrationInputSchema.parse(input);

@@ -52,7 +52,6 @@ export function useShellLibraries(ports: ShellRuntimePorts): LibrariesRuntime {
       if (targetNode) await ports.resources.selectResource(targetNode);
     },
     collectResourceNodeIds: (node) => ports.tree.collectResourceNodeIds(node),
-    disposeLibraryConversation,
     notifications: uiMessage
   });
 
@@ -87,15 +86,6 @@ export function useShellLibraries(ports: ShellRuntimePorts): LibrariesRuntime {
       }
     }
     return true;
-  }
-
-  function disposeLibraryConversation(
-    domain: "material" | "skill",
-    libraryId: string
-  ): void {
-    const key = `library:${domain}:${libraryId}`;
-    ports.state.conversationStore.removeController(key);
-    ports.conversations.removeAgentRunPreferences(key);
   }
 
   function findCatalogLibrary(domain: "material" | "skill", libraryId: string) {

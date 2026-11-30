@@ -4,7 +4,6 @@ import {
   resolveProjectedResourceTargetDocumentId,
   type CatalogWorkspaceProjection
 } from "../data/catalogWorkspace";
-import type { AgentConversationController } from "./useAgentConversation";
 import type { CatalogProjectionReconcileResult } from "./useCatalogDocumentLoader";
 import { longBookIdFromResourceId } from "../types/longWorkspace";
 import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
@@ -45,11 +44,6 @@ export interface CatalogWorkspaceProjectionCoordinatorOptions {
     drafts: ShallowRef<Record<string, EditorDraftState>>;
     selectedResourceId: Ref<string>;
   };
-  proposals: {
-    all(): readonly AgentConversationController[];
-    resume(candidates: readonly AgentConversationController[]): void;
-  };
-  scheduler: CatalogWorkspaceProjectionScheduler;
   notifications: CatalogWorkspaceProjectionNotifications;
 }
 
@@ -83,7 +77,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
 
   let recoveredDraftCount = 0;
   let lifecycleGeneration = 0;
-  let proposalResumeGeneration = 0;
   let disposed = false;
   let activeLoad: Promise<boolean> | null = null;
   let trailingRefreshRequested = false;
@@ -141,21 +134,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
     );
   }
 
-  function scheduleProposalResume(pair: CatalogSnapshotPair): void {
-    const generation = ++proposalResumeGeneration;
-    options.scheduler.queueMicrotask(() => {
-      if (
-        generation !== proposalResumeGeneration ||
-        !pairIsCurrent(pair, lifecycleGeneration) ||
-        reconciledSnapshot.value !== pair.snapshot ||
-        reconciledProjection.value !== pair.projection
-      ) {
-        return;
-      }
-      resumeRecoveredAutomaticEditsIfNeeded();
-    });
-  }
-
   function applySnapshotPair(pair: CatalogSnapshotPair): void {
     const selectedBeforeCommit = options.state.selectedResourceId.value;
     const projectedDocuments = pair.projection.index.workspaceDocumentById;
@@ -184,7 +162,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
     reconciledProjection.value = pair.projection;
     reconciliationVersion.value += 1;
     publishDiagnostics(pair.snapshot);
-    scheduleProposalResume(pair);
   }
 
   async function loadSnapshotOnce(
@@ -253,26 +230,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
     return operation;
   }
 
-  function resumeRecoveredAutomaticEditsIfNeeded(
-    candidates: readonly AgentConversationController[] = options.proposals.all()
-  ): void {
-    if (
-      !currentPairIsReconciled() ||
-      !candidates.some((conversation) =>
-        conversation.messages.value.some((message) =>
-          message.editProposals?.some(
-            (proposal) =>
-              proposal.approvalMode === "auto-approve" &&
-              proposal.status === "pending"
-          )
-        )
-      )
-    ) {
-      return;
-    }
-    options.proposals.resume(candidates);
-  }
-
   function recordRecoveredDraftCount(count: number): void {
     if (!disposed) recoveredDraftCount = Math.max(0, count);
   }
@@ -288,7 +245,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
     if (disposed) return;
     disposed = true;
     lifecycleGeneration += 1;
-    proposalResumeGeneration += 1;
     trailingRefreshRequested = false;
     runningTrailingRefresh = false;
     seenDiagnosticKeys.clear();
@@ -301,7 +257,6 @@ export function useCatalogWorkspaceProjectionCoordinator(
     reconciledProjection,
     reconciledSnapshot,
     reconciliationVersion,
-    resumeRecoveredAutomaticEditsIfNeeded,
     dispose
   };
 }

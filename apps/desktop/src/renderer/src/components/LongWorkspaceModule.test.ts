@@ -14,7 +14,7 @@ describe("LongWorkspaceModule boundary", () => {
     expect(source).not.toContain("pane-resizer-right");
     expect(source).toContain(':right-pane="false"');
     expect(source).toContain(':right-pane-collapsed="false"');
-    expect(editorSource).toContain("allowReferences: false");
+    expect(editorSource).toContain("useEditorHistoryMenu");
   });
 
   it("does not bind a main agent controller or composer", () => {

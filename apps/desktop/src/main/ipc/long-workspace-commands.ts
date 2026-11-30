@@ -1,4 +1,7 @@
 import {
+  LongReadChapterAudioResultSchema,
+  LongReplaceChapterAudioResultSchema,
+  LongDeleteChapterAudioResultSchema,
   LongApplyOperationsResultSchema,
   LongResolveConflictsResultSchema,
   LongCommitChapterResultSchema,
@@ -27,6 +30,9 @@ export async function handleLongWorkspaceCommands(
 ): Promise<CommandResult | undefined> {
   if (
     command.type === "long.resolveConflicts" ||
+    command.type === "long.readChapterAudio" ||
+    command.type === "long.replaceChapterAudio" ||
+    command.type === "long.deleteChapterAudio" ||
     command.type === "long.list" ||
     command.type === "long.open" ||
     command.type === "long.duplicateBook" ||
@@ -57,6 +63,15 @@ export async function handleLongWorkspaceCommands(
       switch (command.type) {
         case "long.resolveConflicts":
           payload = LongResolveConflictsResultSchema.parse(result.payload);
+          break;
+        case "long.readChapterAudio":
+          payload = LongReadChapterAudioResultSchema.parse(result.payload);
+          break;
+        case "long.replaceChapterAudio":
+          payload = LongReplaceChapterAudioResultSchema.parse(result.payload);
+          break;
+        case "long.deleteChapterAudio":
+          payload = LongDeleteChapterAudioResultSchema.parse(result.payload);
           break;
         case "long.list":
           payload = LongListBooksResultSchema.parse(result.payload);

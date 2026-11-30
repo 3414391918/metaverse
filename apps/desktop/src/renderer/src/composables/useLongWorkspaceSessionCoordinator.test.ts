@@ -153,7 +153,6 @@ function editorPort(overrides: Partial<LongWorkspaceEditorPort> = {}) {
     selectBookLineVolume: vi.fn(),
     focusFile: vi.fn(async () => true),
     focusTarget: vi.fn(async () => true),
-    locateEditorReference: vi.fn(async () => true),
     captureNavigationSelection: vi.fn(() => ({})),
     captureForeshadowingFocus: vi.fn(() => ({
       threadId: null,
@@ -179,8 +178,6 @@ function createHarness(apiOverrides: Record<string, unknown> = {}) {
     success: vi.fn(),
     warning: vi.fn()
   };
-  const prepareOpenDependencies = vi.fn(async () => undefined);
-  const activateProposalBook = vi.fn();
   const synchronizeSelectedResourceForLayout = vi.fn();
   const selectFallbackAfterClear = vi.fn(async () => undefined);
   const coordinator = useLongWorkspaceSessionCoordinator({
@@ -197,8 +194,6 @@ function createHarness(apiOverrides: Record<string, unknown> = {}) {
     },
     api: () => api as unknown as LongWorkspaceRendererApi,
     isWorkspaceActive: () => false,
-    prepareOpenDependencies,
-    activateProposalBook,
     synchronizeSelectedResourceForLayout,
     selectFallbackAfterClear,
     notifications,
@@ -208,11 +203,9 @@ function createHarness(apiOverrides: Record<string, unknown> = {}) {
     }
   });
   return {
-    activateProposalBook,
     api,
     coordinator,
     notifications,
-    prepareOpenDependencies,
     refs,
     selectFallbackAfterClear,
     store,
@@ -276,7 +269,6 @@ describe("long workspace session coordinator", () => {
     await flushMicrotasks();
     expect(harness.refs.activeBookId.value).toBe("longbook_b");
     expect(harness.refs.selection.value).toBe(requestedSelection);
-    expect(harness.activateProposalBook).toHaveBeenCalledWith("longbook_b");
 
     pendingOpen.resolve({
       book: { workspaceIndex: index("longbook_b", 2) },
@@ -286,7 +278,6 @@ describe("long workspace session coordinator", () => {
     expect(harness.refs.workspaceIndex.value?.updatedAt).toBe(
       "2026-08-14T08:00:02.000Z"
     );
-    expect(harness.prepareOpenDependencies).toHaveBeenCalledOnce();
   });
 
   it("publishes only the latest refresh request and synchronizes layout", async () => {

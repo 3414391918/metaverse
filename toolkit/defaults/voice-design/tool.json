@@ -1,8 +1,10 @@
 {
   "version": 1,
   "id": "voice-design",
-  "name": "声音设计工具",
-  "description": "读取小说角色设定，由外部 Agent 设计声音提示词，并通过 FishAudio 创建声音。",
+  "name": "声音设计",
+  "description": "为指定章节或选段的台词配音，复用或设计角色音色，将音频插入正文。",
   "entryFile": "SKILL.md",
-  "relatedToolIds": ["creation"]
+  "relatedToolIds": [
+    "creation"
+  ]
 }

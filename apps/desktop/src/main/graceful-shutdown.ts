@@ -1,8 +1,7 @@
 interface ShutdownOptions {
-  flushRenderer(): Promise<void>;
+  closeWindow(): void;
   shutdownUtilities(): Promise<void>;
   complete(installUpdate: boolean): void;
-  cancel(error: unknown): void;
 }
 
 export function createGracefulShutdown(options: ShutdownOptions) {
@@ -12,24 +11,13 @@ export function createGracefulShutdown(options: ShutdownOptions) {
     installUpdate ||= input.installUpdate === true;
     if (pending) return;
     pending = Promise.resolve().then(async () => {
-      try {
-        // The old fixed delay could expire before any renderer write started.
-        // Do not stop Core until its final conversation save has acknowledged.
-        await options.flushRenderer();
-      } catch (error: unknown) {
-        pending = undefined;
-        installUpdate = false;
-        options.cancel(error);
-        return;
-      }
+      options.closeWindow();
       // Retain the existing grace period for document draft recovery.
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
-      for (const task of [options.shutdownUtilities]) {
-        try {
-          await task();
-        } catch {
-          console.warn("DeepWrite could not complete a shutdown cleanup step.");
-        }
+      try {
+        await options.shutdownUtilities();
+      } catch {
+        console.warn("DeepWrite could not complete a shutdown cleanup step.");
       }
       options.complete(installUpdate);
     });

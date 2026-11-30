@@ -1,9 +1,9 @@
 import { shell } from "electron";
 import { lstat, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
 import { AssistantConnectionSchema } from "@deepwrite/contracts";
-import { assistantPluginProfiles } from "../assistant-storage";
+import { assistantProfilePatch } from "../assistant-storage";
 import { assistantRuntime } from "../assistant-service";
 import type { IpcCommandContext } from "./command-types";
 export async function handleAssistantCommands(
@@ -21,11 +21,7 @@ export async function handleAssistantCommands(
     if (!path) throw new Error("请先选择工作目录。");
     if (command.type === "assistant.openConfiguration") {
       const root = await realpath(path);
-      const target = join(
-        assistantPluginProfiles(root),
-        "web",
-        "cordis.patch.yml"
-      );
+      const target = assistantProfilePatch(root);
       if (
         (await realpath(target)) !== resolve(target) ||
         !(await lstat(target)).isFile()

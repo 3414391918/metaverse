@@ -14,7 +14,6 @@ export const TextContextMenuActionSchema = z.enum([
   "paste",
   "delete",
   "selectAll",
-  "insertReference",
   "addIllustration",
   "addVideo"
 ]);
@@ -26,7 +25,6 @@ export const TextContextMenuContextSchema = z
     password: z.boolean(),
     hasSelection: z.boolean(),
     hasText: z.boolean(),
-    canInsertReference: z.boolean(),
     canAddIllustration: z.boolean().optional(),
     canAddVideo: z.boolean().optional(),
     history: z.object({ canUndo: z.boolean(), canRedo: z.boolean() }).optional()

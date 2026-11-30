@@ -34,14 +34,12 @@ function fixture(activeBookId = "longbook_a") {
     warning: vi.fn(),
     info: vi.fn()
   };
-  const stopBookAgentRuns = vi.fn(async () => undefined);
   let disposed = false;
   const options = {
     state,
     notifications,
     isDisposed: () => disposed,
     api: () => ({ resolveConflicts }),
-    workflow: { stopBookAgentRuns },
     session: {
       refreshActiveWorkspace,
       saveActiveEditorChanges,
@@ -61,7 +59,6 @@ function fixture(activeBookId = "longbook_a") {
     resolveConflicts,
     refreshActiveWorkspace,
     saveActiveEditorChanges,
-    stopBookAgentRuns,
     run: useLongConflictResolution(options),
     dispose: () => {
       disposed = true;
@@ -160,7 +157,6 @@ describe("long conflict recovery action", () => {
   it("repairs before refreshing without invoking the blocked save or dropping editor drafts", async () => {
     const f = fixture();
     await f.run("longbook_a");
-    expect(f.stopBookAgentRuns).toHaveBeenCalledWith("longbook_a");
     expect(f.resolveConflicts).toHaveBeenCalledWith({ bookId: "longbook_a" });
     expect(f.refreshActiveWorkspace).toHaveBeenCalledWith("longbook_a");
     expect(f.saveActiveEditorChanges).not.toHaveBeenCalled();

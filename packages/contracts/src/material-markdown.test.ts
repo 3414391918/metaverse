@@ -4,7 +4,6 @@ import {
   resolveMaterialMetadata
 } from "./material-markdown";
 import { updateMaterialMarkdownMetadata } from "./material-markdown-edit";
-import { AttachedMaterialSnapshotSchema } from "./session/runtime";
 
 const old = {
   id: "material:test:one",
@@ -13,7 +12,7 @@ const old = {
 };
 
 describe("optional material metadata", () => {
-  it("keeps legacy attachments valid and derives a local excerpt without changing content", () => {
+  it("derives a local excerpt from legacy material without changing its content", () => {
     expect(parseMaterialMarkdown(old.content)).toMatchObject({
       state: "legacy",
       body: old.content
@@ -24,13 +23,6 @@ describe("optional material metadata", () => {
       description: "车站相遇，谁都没有提起过去。",
       descriptionSource: "excerpt"
     });
-    expect(
-      AttachedMaterialSnapshotSchema.parse({
-        ...old,
-        source: "attached-material",
-        kind: "draft"
-      }).content
-    ).toBe(old.content);
   });
 
   it.each([
@@ -151,13 +143,5 @@ describe("optional material metadata", () => {
     const metadata = resolveMaterialMetadata({ ...old, content });
     expect(metadata.name).toHaveLength(80);
     expect(metadata.description).toHaveLength(160);
-    expect(
-      AttachedMaterialSnapshotSchema.parse({
-        ...old,
-        content,
-        metadata,
-        source: "attached-material"
-      }).content
-    ).toBe(content);
   });
 });

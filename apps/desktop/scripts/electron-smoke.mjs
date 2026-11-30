@@ -20,9 +20,6 @@ const electronBinary =
 
 try {
   await access(resolve(appDir, "out/main/index.js"));
-  await access(
-    resolve(appDir, "out/main/utilities/conversation-storage/worker-entry.js")
-  );
   await access(electronBinary);
 } catch {
   console.error(
@@ -92,6 +89,7 @@ const child = spawn(command, args, {
   cwd: appDir,
   env: {
     ...process.env,
+    METAVERSE_APP_ROOT: smokeUserData,
     DEEPWRITE_SMOKE: "1",
     DEEPWRITE_SMOKE_CHAPTER_IMAGE_MODULE: pathToFileURL(
       join(smokeAssets, "chapter-image.smoke.js")
@@ -179,14 +177,7 @@ child.on("close", async (code) => {
     summary.unifiedCreation?.promptTemplates?.reopen !== true ||
     summary.unifiedCreation?.promptTemplates?.imagePreview !== true ||
     summary.unifiedCreation?.promptTemplates?.delete !== true ||
-    summary.unifiedCreation?.retiredApisAbsent !== true ||
-    summary.conversation?.status !== "ok" ||
-    summary.conversation?.staged !== true ||
-    summary.conversation?.reopened !== false ||
-    !(summary.conversation?.chunkPages >= 2) ||
-    !(summary.conversation?.metadataChunkPages >= 2) ||
-    summary.conversation?.unknownRetained !== true ||
-    summary.conversation?.proposalRetained !== true
+    summary.unifiedCreation?.retiredApisAbsent !== true
   ) {
     console.error(
       `Electron smoke returned an invalid summary: ${JSON.stringify(summary)}`

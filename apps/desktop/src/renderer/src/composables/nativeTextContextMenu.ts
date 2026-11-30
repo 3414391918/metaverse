@@ -14,7 +14,6 @@ export interface TextMenuHistory {
 }
 export interface TextMenuExtension {
   valid(): boolean;
-  insert?: () => void;
   history?: TextMenuHistory | undefined;
 }
 export interface TextMenuIllustration {
@@ -126,7 +125,6 @@ export function installNativeTextContextMenu(
         Boolean(state.illustration?.valid()) &&
         (action === "addIllustration" || Boolean(state.illustration?.addVideo))
       );
-    if (action === "insertReference") return Boolean(state.extension?.insert);
     if (action === "copy" || action === "selectAll") return true;
     return context.kind === "editable";
   }
@@ -158,8 +156,7 @@ export function installNativeTextContextMenu(
             kind: "none",
             password: false,
             hasSelection: false,
-            hasText: false,
-            canInsertReference: false
+            hasText: false
           }
         });
         return;
@@ -177,7 +174,6 @@ export function installNativeTextContextMenu(
         phase: "prepared",
         context: {
           ...snapshot.context,
-          canInsertReference: Boolean(active.extension?.insert),
           canAddIllustration: Boolean(active.illustration),
           canAddVideo: Boolean(active.illustration?.addVideo),
           ...(history
@@ -215,10 +211,6 @@ export function installNativeTextContextMenu(
         }
         if (allowed && action === "addVideo") {
           illustration?.addVideo?.();
-          handled = true;
-        }
-        if (allowed && action === "insertReference") {
-          extension?.insert?.();
           handled = true;
         }
         if (

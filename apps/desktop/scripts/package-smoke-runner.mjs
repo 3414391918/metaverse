@@ -1,7 +1,7 @@
 import { prepareSmokeWorkspace } from "./smoke-workspace.mjs";
 import { spawn } from "node:child_process";
 
-export function validateSmokeSummary(summary, reopened) {
+export function validateSmokeSummary(summary) {
   if (
     summary.health?.status !== "ok" ||
     summary.health?.workers?.length !== 1 ||
@@ -12,13 +12,6 @@ export function validateSmokeSummary(summary, reopened) {
     summary.unifiedCreation?.retiredApisAbsent !== true ||
     summary.unifiedCreation?.promptTemplates?.status !== "ok" ||
     summary.unifiedCreation?.tools?.status !== "ok" ||
-    summary.conversation?.status !== "ok" ||
-    summary.conversation?.staged !== true ||
-    summary.conversation?.reopened !== reopened ||
-    !(summary.conversation?.chunkPages >= 2) ||
-    !(summary.conversation?.metadataChunkPages >= 2) ||
-    summary.conversation?.unknownRetained !== true ||
-    summary.conversation?.proposalRetained !== true ||
     summary.chapterImages?.status !== "ok" ||
     summary.chapterImages?.copied !== true ||
     summary.chapterImages?.replaced !== true ||
@@ -58,6 +51,7 @@ export async function runPackagedSmoke(
         cwd: appDir,
         env: {
           ...process.env,
+          METAVERSE_APP_ROOT: profile,
           DEEPWRITE_SMOKE: "1",
           ELECTRON_DISABLE_SECURITY_WARNINGS: "true"
         },

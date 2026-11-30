@@ -60,12 +60,6 @@ import {
   saveDraftRecovery,
   writeWritingContext
 } from "./catalog-read-api";
-import {
-  chatAssistantProjectConfig,
-  chatAssistantRoleplay
-} from "./chat-assistant-api";
-import { conversationExport } from "./conversation-export-api";
-import { conversationPersistence } from "./conversation-persistence-api";
 import { desktopEvents } from "./desktop-events-api";
 import { fishAudio } from "./fish-audio-api";
 import { toolLibrary } from "./tool-library-api";
@@ -120,8 +114,6 @@ const api: DeepWriteApi = {
   system: {
     health: getHealth
   },
-  conversationPersistence,
-  conversationExport,
   updates: {
     getState: getUpdateState,
     check: checkForUpdates,
@@ -176,8 +168,6 @@ const api: DeepWriteApi = {
     duplicateProject
   },
   long,
-  chatAssistantProjectConfig,
-  chatAssistantRoleplay,
   longAgents: {
     list: listLongAgents,
     save: saveLongAgents,

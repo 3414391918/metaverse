@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import type { ApplicationStoragePaths } from "../storage-paths";
 
-interface MigrationFile { source: string; target: string; sha256: string; size: number; }
+interface MigrationFile { source: string; target: string; sha256: string; }
 function hash(path: string): string { return createHash("sha256").update(readFileSync(path)).digest("hex"); }
 function contains(parent: string, child: string): boolean {
   const rel = relative(parent, child);
@@ -33,10 +33,21 @@ export function migrateApplicationStorage(source: string, storage: ApplicationSt
   }
   if (resolve(source) === resolve(storage.userData)) return { copied: 0, preserved: true };
   if (contains(source, storage.root) || contains(storage.root, source)) throw new Error("旧用户目录与新应用根目录互相包含，拒绝自动迁移。");
-  const receipt = join(storage.outputs, "migrations", "application-profile.json");
-  if (existsSync(receipt)) {
-    const saved = JSON.parse(readFileSync(receipt, "utf8")) as { source?: string; userData?: string; complete?: boolean };
-    if (saved.complete && saved.source === source && saved.userData === storage.userData) return { copied: 0, preserved: true };
+  const receipt = join(storage.configs, "migrations", "application-profile.json");
+  const legacyReceipt = join(storage.outputs, "migrations", "application-profile.json");
+  function markComplete() {
+    mkdirSync(dirname(receipt), { recursive: true, mode: 0o700 });
+    writeFileSync(receipt, JSON.stringify({
+      version: 1, complete: true, source, userData: storage.userData, sourcePreserved: true
+    }), { flag: "wx", mode: 0o600 });
+  }
+  const existingReceipt = existsSync(receipt) ? receipt : legacyReceipt;
+  if (existsSync(existingReceipt)) {
+    const saved = JSON.parse(readFileSync(existingReceipt, "utf8")) as { source?: string; userData?: string; complete?: boolean };
+    if (saved.complete && saved.source === source && saved.userData === storage.userData) {
+      if (existingReceipt !== receipt) markComplete();
+      return { copied: 0, preserved: true };
+    }
     throw new Error(`已存在其它应用存储迁移记录，拒绝覆盖（记录 source=${saved.source}, userData=${saved.userData}; 本次 source=${source}, userData=${storage.userData}）。`);
   }
   const files: MigrationFile[] = [];
@@ -54,10 +65,10 @@ export function migrateApplicationStorage(source: string, storage: ApplicationSt
       const targetInfo = lstatSync(to);
       if (!targetInfo.isFile() || targetInfo.isSymbolicLink() || hash(to) !== sha256) throw new Error(`配置或运行数据迁移发生冲突，不会覆盖：${to}`);
     }
-    files.push({ source: from, target: to, sha256, size: info.size });
+    files.push({ source: from, target: to, sha256 });
   };
   for (const name of readdirSync(source)) {
-    if (["SingletonLock", "SingletonCookie", "SingletonSocket", "DevToolsActivePort"].includes(name)) continue;
+    if (["renderer-state", "SingletonLock", "SingletonCookie", "SingletonSocket", "DevToolsActivePort"].includes(name)) continue;
     const target = name === "config" ? storage.configs
       : name === "diagnostics" ? join(storage.outputs, "logs", "legacy-diagnostics")
       : join(storage.userData, name);
@@ -73,8 +84,7 @@ export function migrateApplicationStorage(source: string, storage: ApplicationSt
       }
       if (hash(entry.target) !== entry.sha256) throw new Error(`迁移内容校验失败：${entry.target}`);
     }
-    mkdirSync(dirname(receipt), { recursive: true, mode: 0o700 });
-    writeFileSync(receipt, JSON.stringify({ version: 1, complete: true, source, userData: storage.userData, sourcePreserved: true, files: files.map(({ target, sha256, size }) => ({ target, sha256, size })) }, null, 2), { flag: "wx", mode: 0o600 });
+    markComplete();
     return { copied: created.length, preserved: true };
   } catch (error) {
     for (const path of created.reverse()) rmSync(path, { force: true });

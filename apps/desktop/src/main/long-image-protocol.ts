@@ -24,6 +24,7 @@ const TYPES: Record<string, string> = {
   webp: "image/webp",
   gif: "image/gif",
   avif: "image/avif",
+  mp3: "audio/mpeg",
   mp4: "video/mp4",
   webm: "video/webm"
 };
@@ -71,7 +72,7 @@ async function registeredChapterDirectory(
   userDataPath: string,
   bookId: string,
   chapter: string,
-  mediaDirectory: "images" | "videos" = "images"
+  mediaDirectory: "images" | "videos" | "audio" = "images"
 ): Promise<string | undefined> {
   const registry = record(
     await readBoundedJson(
@@ -151,7 +152,12 @@ export function createLongImageProtocolHandler(
       /^\/([^/]+)\/([^/]+)\/videos\/([A-Za-z0-9][A-Za-z0-9._-]*\.(mp4|webm))$/i.exec(
         url.pathname
       );
+    const audioMatch =
+      /^\/([^/]+)\/([^/]+)\/audio\/([A-Za-z0-9][A-Za-z0-9._-]*\.(mp3))$/i.exec(
+        url.pathname
+      );
     const match =
+      audioMatch ??
       videoMatch ??
       /^\/([^/]+)\/([^/]+)\/([A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g|webp|gif|avif))$/i.exec(
         url.pathname
@@ -169,7 +175,7 @@ export function createLongImageProtocolHandler(
         userDataPath,
         bookId,
         chapter,
-        videoMatch ? "videos" : "images"
+        audioMatch ? "audio" : videoMatch ? "videos" : "images"
       );
       if (!directory) return new Response(null, { status: 404 });
       const path = join(directory, filename);
@@ -193,7 +199,7 @@ export function createLongImageProtocolHandler(
         let start = 0;
         let end = info.size - 1;
         let status = 200;
-        if (videoMatch) {
+        if (audioMatch || videoMatch) {
           headers["Accept-Ranges"] = "bytes";
           const range = request.headers.get("range");
           if (range) {

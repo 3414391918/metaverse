@@ -123,10 +123,6 @@ export interface CatalogLibraryTransactionsContext {
   selectDocument(documentId: string, revealEditor: boolean): void;
   navigateToDocumentResource(documentId: string): Promise<void>;
   collectResourceNodeIds(node: ResourceTreeNode): string[];
-  disposeLibraryConversation(
-    domain: "material" | "skill",
-    libraryId: string
-  ): void;
   notifications: CatalogLibraryTransactionNotifications;
 }
 
@@ -742,10 +738,6 @@ export function useCatalogLibraryTransactionsCoordinator(
       if (!result.unregistered) {
         throw new Error("资料库已经不在当前目录中。");
       }
-      context.disposeLibraryConversation(
-        payload.domain,
-        payload.node.libraryId
-      );
       await context.refreshCatalog();
       libraryRemovalDialog.value = null;
       uiMessage.success(
@@ -781,10 +773,6 @@ export function useCatalogLibraryTransactionsCoordinator(
         Object.entries(editorDrafts.value).filter(
           ([documentId]) => !removedDocumentIds.has(documentId)
         )
-      );
-      context.disposeLibraryConversation(
-        payload.domain,
-        payload.node.libraryId
       );
       await context.refreshCatalog();
       libraryRemovalDialog.value = null;

@@ -4,7 +4,6 @@ import chapterSelectionSource from "../types/longChapterSelection.ts?raw";
 import {
   appSource,
   bindingsSource,
-  conversationStoreSource,
   describe,
   editorSessionSource,
   editorSource,
@@ -19,8 +18,6 @@ import {
   longWorkspaceRefreshSource,
   longWorkspaceSessionSource,
   longWorkspaceStoreSource,
-  presentationCoordinatorSource,
-  proposalRuntimeSource,
   removalSource,
   resourceTreeCoordinatorSource,
   sectionSource,
@@ -29,18 +26,7 @@ import {
 } from "./LongWorkspace.test-support";
 
 describe("long-form renderer vertical slice: bindings-and-structure", () => {
-  it("keeps refresh and agent-run write barriers without revision or rollback state", () => {
-    const editorLockSource =
-      presentationCoordinatorSource
-        .split("const longEditorLocked = computed(")[1]
-        ?.split("const longEditorLockedReason = computed(")[0] ?? "";
-    expect(editorLockSource).toContain(
-      "options.long.refreshStatus.value?.pending"
-    );
-    expect(editorLockSource).toContain("acceptingWorkspaceIds.value.has");
-    expect(presentationCoordinatorSource).toContain(
-      "function agentRunScopeHasWriteBarrier(scope: string)"
-    );
+  it("keeps refresh state independent from rollback state", () => {
     expect(longWorkspaceRefreshSource).toContain(
       "createLongWorkspaceRefreshClock"
     );
@@ -65,9 +51,6 @@ describe("long-form renderer vertical slice: bindings-and-structure", () => {
     expect(editorSource).toContain("currentIsCommittedEditableDocument");
     expect(editorSource).toContain("章卡已有连续性记录；仍可编辑、移动或删除");
     expect(editorSource).toContain("删除时会同时清理该章正文与记录");
-    expect(presentationCoordinatorSource).toContain(
-      "chapter.commitId !== null ||"
-    );
   });
 
   it("exposes selective legacy sync and isolated book removal", () => {
@@ -92,21 +75,6 @@ describe("long-form renderer vertical slice: bindings-and-structure", () => {
     );
     expect(legacySyncSource).toContain("现有内容不会删除或覆盖");
     expect(removalSource).toContain("整个小说项目文件夹");
-    expect(appSource).toContain("stopBookAgentRuns: stopLongBookAgentRuns");
-    expect(longBookLifecycleSource).toContain(
-      "await workflow.stopBookAgentRuns(target.bookId)"
-    );
-
-    expect(conversationStoreSource).toContain("controller.dispose(");
-    expect(conversationStoreSource).toContain(
-      "{ clearPersistence: options.clearPersistence }"
-    );
-    expect(proposalRuntimeSource).toContain(
-      "workspaceProposals.discardBook(bookId)"
-    );
-    expect(proposalRuntimeSource).toContain(
-      "context.removeAgentRunPreferences(`long:${bookId}`)"
-    );
     expect(appSource).toContain("longCatalogDiagnostics");
     expect(resourceTreeCoordinatorSource).toContain("不可用小说 ·");
     expect(resourceTreeCoordinatorSource).toContain("unavailable: true");

@@ -41,4 +41,7 @@ for (const [name, source] of [
     }
   });
 }
+// Voice design is independently editable and can be used alongside an older creation tool.
+await mkdir(resolve(out, "voice-design/runtime"), { recursive: true });
+await cp(resolve(out, "creation/runtime/engine.mjs"), resolve(out, "voice-design/runtime/engine.mjs"));
 console.log("Editable toolkit runtime built.");

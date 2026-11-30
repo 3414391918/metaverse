@@ -1,3 +1,8 @@
+import type {
+  LongReadChapterAudioInput,
+  LongReplaceChapterAudioInput,
+  LongDeleteChapterAudioInput
+} from "@deepwrite/contracts";
 import { LongCharacterProfileService } from "./long-character-profile-service";
 import { LongChapterImageService } from "./long-chapter-image-service";
 import { LongChapterVideoService } from "./long-chapter-video-service";
@@ -145,6 +150,36 @@ export class LongWorkspaceService {
 
   private readonly characterProfiles: LongCharacterProfileService;
   readonly chapterImages: LongChapterImageService;
+  async readChapterAudio(input: LongReadChapterAudioInput) {
+    const book = await this.catalog.open(input.bookId);
+    const result = await this.store.readChapterAudio(
+      book.projectDirectory,
+      input
+    );
+    return result;
+  }
+  async replaceChapterAudio(input: LongReplaceChapterAudioInput) {
+    const book = await this.catalog.open(input.bookId);
+    const result = await this.store.replaceChapterAudio(
+      book.projectDirectory,
+      input
+    );
+    await this.catalog
+      .updateSummary(input.bookId, result.document.summary)
+      .catch(() => undefined);
+    return result;
+  }
+  async deleteChapterAudio(input: LongDeleteChapterAudioInput) {
+    const book = await this.catalog.open(input.bookId);
+    const result = await this.store.deleteChapterAudio(
+      book.projectDirectory,
+      input
+    );
+    await this.catalog
+      .updateSummary(input.bookId, result.document.summary)
+      .catch(() => undefined);
+    return result;
+  }
   readonly chapterVideos: LongChapterVideoService;
   private readonly now: () => string;
   private readonly onDiagnostic:

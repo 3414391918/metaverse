@@ -21,7 +21,6 @@
     "format:check": "prettier . --check",
     "test": "vitest run",
     "smoke": "pnpm --filter @deepwrite/desktop smoke",
-    "smoke:conversation": "node apps/desktop/scripts/electron-conversation-smoke.mjs",
     "smoke:shutdown": "node apps/desktop/scripts/electron-shutdown-smoke.mjs",
     "smoke:renderer": "node tools/check-renderer-build.mjs",
     "smoke:tools": "node tools/toolkit-smoke.mjs",

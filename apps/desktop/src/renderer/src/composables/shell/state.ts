@@ -1,6 +1,6 @@
 import type { ShellRuntimePorts } from "./runtimePorts";
 import type { StateRuntime } from "./state.types";
-import { computed, ref, shallowRef } from "vue";
+import { ref, shallowRef } from "vue";
 import { storeToRefs } from "pinia";
 import type { BookTransferDialogMode } from "../../components/BookTransferDialog.vue";
 import { useAppearance } from "../../composables/useAppearance";
@@ -8,19 +8,13 @@ import { useDraftRecoveryPersistence } from "../../composables/useDraftRecoveryP
 import { uiMessage } from "../../ui-feedback";
 import { EMPTY_WORKSPACE_DOCUMENT } from "../../data/emptyWorkspaceDocument";
 import type {
-  EditorTextReference,
-  EditorTextReferenceNavigation
-} from "../../types/conversation";
-import type {
   EditorDraftState,
   WorkspaceDocument
 } from "../../types/workspace";
-import { createConversationPersistenceAdapter } from "../../utils/conversationPersistence";
 import { loadGeneralPreferences } from "../../utils/generalPreferences";
 import { useLayoutStore } from "../../stores/layoutStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useCatalogIndexStore } from "../../stores/catalogIndexStore";
-import { useConversationStore } from "../../stores/conversationStore";
 import { useLongWorkspaceStore } from "../../stores/longWorkspaceStore";
 
 /** state assembly for the novel and library workspace. */
@@ -82,14 +76,6 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
 
   const legacyGeneralPreferences = loadGeneralPreferences(window.localStorage);
 
-  const pendingEditorReferences = ref<EditorTextReference[]>([]);
-
-  const editorReferenceNavigation = ref<EditorTextReferenceNavigation>();
-
-  const acceptingAgentEditDocumentIds = ref<Set<string>>(new Set());
-
-  const acceptingAgentEditWorkspaceIds = ref<Set<string>>(new Set());
-
   const catalogIndexStore = useCatalogIndexStore();
 
   const {
@@ -97,10 +83,6 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     projection: catalogProjection,
     snapshotLoading: catalogLoading
   } = storeToRefs(catalogIndexStore);
-
-  const documentHasAgentRunWriteBarrier = (
-    _document: WorkspaceDocument
-  ): boolean => false;
 
   const catalogMutationPending = ref(false);
 
@@ -123,9 +105,7 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     activeContextReady: activeLongWorkspaceContextReady,
     bookListError: longCatalogLoadError,
     workspaceLoading: longWorkspaceLoading,
-    sendPreflightPending: longSendPreflightPending,
     mutationPending: longMutationPending,
-    proposalApprovalPending: longProposalApprovalPending,
     structureDialogOpen: longStructureDialogOpen,
     structureAgentsMd: longStructureAgentsMd,
     structureAgentsMdPending: longStructureAgentsMdPending,
@@ -148,33 +128,9 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     bookRemovalTarget: longBookRemovalDialog
   } = storeToRefs(longWorkspaceStore);
 
-  const conversationStore = useConversationStore();
-  const ownsConversationStore = conversationStore.claimLifecycle();
-
-  const {
-    controllers: conversationControllers,
-    scopesByKey: conversationScopesByKey,
-    controllerRegistryRevision
-  } = storeToRefs(conversationStore);
-
-  const conversations = conversationControllers.value;
-
-  const conversationPersistenceAdapter = createConversationPersistenceAdapter(
-    window.deepwrite?.conversationPersistence,
-    { storage: window.localStorage }
-  );
-
-  const handledWorkspaceMutationEventIds = new Set<string>();
-
-  const hasDesktopRuntime = computed(() => Boolean(window.deepwrite));
-
-  const proposalEditQueueBridge = {
-    hasQueued: (): boolean => false
-  };
   return {
     settingsInitialCategory,
     modelSettings,
-    pendingEditorReferences,
     longCatalogDiagnostics,
     layoutStore,
     currentView,
@@ -205,14 +161,10 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     longAgentLoadError,
     libraryAgentSettings,
     legacyGeneralPreferences,
-    editorReferenceNavigation,
-    acceptingAgentEditDocumentIds,
-    acceptingAgentEditWorkspaceIds,
     catalogIndexStore,
     catalogSnapshot,
     catalogProjection,
     catalogLoading,
-    documentHasAgentRunWriteBarrier,
     catalogMutationPending,
     createBookDialogOpen,
     bookTransferDialogMode,
@@ -228,9 +180,7 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     activeLongWorkspaceContextReady,
     longCatalogLoadError,
     longWorkspaceLoading,
-    longSendPreflightPending,
     longMutationPending,
-    longProposalApprovalPending,
     longStructureDialogOpen,
     longStructureAgentsMd,
     longStructureAgentsMdPending,
@@ -250,16 +200,6 @@ export function useShellState(_ports: ShellRuntimePorts): StateRuntime {
     legacySyncResult,
     longExportTarget,
     longBookRenameDialog,
-    longBookRemovalDialog,
-    conversationStore,
-    conversationControllers,
-    conversationScopesByKey,
-    controllerRegistryRevision,
-    conversations,
-    conversationPersistenceAdapter,
-    ownsConversationStore,
-    handledWorkspaceMutationEventIds,
-    hasDesktopRuntime,
-    proposalEditQueueBridge
+    longBookRemovalDialog
   };
 }

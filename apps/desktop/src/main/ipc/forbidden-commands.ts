@@ -1,10 +1,4 @@
 const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
-  "conversationExport.prepare",
-  "agent.prompt",
-  "agent.abort",
-  "agent.user_input_response",
-  "agent.model_test",
-  "agent.model_capacity",
   "long.createBookAtPath",
   "long.previewLegacySyncAtPath",
   "long.applyLegacySyncAtPath",

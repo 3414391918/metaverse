@@ -9,6 +9,11 @@ import {
   type FishAudioRecord
 } from "@deepwrite/contracts";
 
+export type VoiceToolRequest =
+  | { action: "catalog" }
+  | { action: "design"; title: string; instruction: string }
+  | { action: "synthesize"; voiceId: string; text: string };
+
 type Requester = (input: string, init?: RequestInit) => Promise<Response>;
 export type FishAudioServiceProgress = Omit<
   FishAudioProgressPayload,
@@ -109,7 +114,8 @@ export class FishAudioService {
     path: string,
     init: RequestInit,
     requester: Requester,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    binary = false
   ): Promise<unknown> {
     if (signal?.aborted) throw new DOMException("任务已取消", "AbortError");
     const headers = new Headers(init.headers);
@@ -141,7 +147,8 @@ export class FishAudioService {
         this.readResponse(
           `${API}${path}`,
           { ...init, headers, signal: controller.signal },
-          requester
+          requester,
+          binary
         ),
         signal ? cancelled : deadline
       ]);
@@ -154,7 +161,8 @@ export class FishAudioService {
   private async readResponse(
     url: string,
     init: RequestInit,
-    requester: Requester
+    requester: Requester,
+    binary: boolean
   ): Promise<unknown> {
     let response: Response;
     try {
@@ -197,12 +205,82 @@ export class FishAudioService {
       response.headers.get("content-length") === "0"
     )
       return {};
+    if (binary) {
+      const audio = Buffer.from(await response.arrayBuffer());
+      if (!audio.length || audio.length > MAX_AUDIO_BYTES ||
+          !(audio.subarray(0, 3).toString() === "ID3" || (audio[0] === 0xff && ((audio[1] ?? 0) & 0xe0) === 0xe0)))
+        throw new Error("FishAudio 未返回可用的 MP3 音频。");
+      return audio;
+    }
     const body = await response.text();
     try {
       return body ? (JSON.parse(body) as unknown) : {};
     } catch {
       throw new Error("FishAudio 返回了无法识别的数据。");
     }
+  }
+
+  private readonly designs = new Map<string, Promise<{ id: string; title: string }>>();
+
+  async executeVoiceTool(
+    payload: VoiceToolRequest, requester: Requester, cancelled: AbortSignal
+  ): Promise<{ items: FishAudioCatalogItem[] } | { id: string; title: string } | Buffer> {
+    const signal = AbortSignal.any([cancelled, AbortSignal.timeout(120_000)]);
+    if (payload.action === "design") {
+      // Claim the title before the first await so simultaneous requests share one creation.
+      const key = payload.title;
+      const existing = this.designs.get(key);
+      if (existing) return existing;
+      const work = this.pending.then(async () =>
+        this.ensureDesignedVoice(await this.read(), payload, requester, signal)
+      );
+      this.designs.set(key, work);
+      try { return await work; }
+      finally { if (this.designs.get(key) === work) this.designs.delete(key); }
+    }
+    await this.pending;
+    const state = await this.read();
+    if (payload.action === "catalog") return { items: await this.listCatalog(state, requester, signal) };
+    const audio = await this.request(state, "/v1/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: payload.text, reference_id: payload.voiceId, format: "mp3" })
+    }, requester, signal, true);
+    if (!Buffer.isBuffer(audio)) throw new Error("FishAudio 返回了空音频。");
+    return audio;
+  }
+
+  private async ensureDesignedVoice(
+    state: State, payload: Extract<VoiceToolRequest, { action: "design" }>,
+    requester: Requester, signal: AbortSignal
+  ): Promise<{ id: string; title: string }> {
+    const { title, instruction } = payload;
+    const matches = (await this.listCatalog(state, requester, signal)).filter(item => item.title === title);
+    if (matches.length > 1) throw new Error("声音管理中有多个同名音色，请明确指定声音 ID。");
+    if (matches[0]) return { id: matches[0].id, title };
+    const result = await this.request(state, "/v1/voice-design", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", model: "voice-design-1" },
+      body: JSON.stringify({ instruction, language: "zh", n: 1 })
+    }, requester, signal);
+    const candidate: unknown = isObject(result) && Array.isArray(result.candidates) ? result.candidates[0] : undefined;
+    if (!isObject(candidate) || typeof candidate.audio_base64 !== "string")
+      throw new Error("FishAudio 未返回声音设计样本。");
+    const sample = Buffer.from(candidate.audio_base64, "base64");
+    if (!sample.length || sample.length > MAX_AUDIO_BYTES) throw new Error("FishAudio 声音设计样本大小无效。");
+    const form = new FormData();
+    form.set("type", "tts");
+    form.set("title", title);
+    form.set("train_mode", "fast");
+    form.set("visibility", "private");
+    form.set("voices", new Blob([sample], { type: "audio/wav" }), "designed.wav");
+    if (typeof candidate.text === "string" && candidate.text) form.set("texts", candidate.text);
+    const signature = candidate.voice_design_signature ?? candidate.signature;
+    if (typeof signature === "string" && signature) form.set("voice_design_signatures", signature);
+    const model = await this.request(state, "/model", { method: "POST", body: form }, requester, signal);
+    if (!isObject(model) || typeof model._id !== "string" || !model._id)
+      throw new Error("FishAudio 未返回已创建的声音 ID。");
+    return { id: model._id, title };
   }
 
   async execute(
@@ -223,6 +301,7 @@ export class FishAudioService {
       return this.mutate(async (state) => {
         if (!safeStorage.isEncryptionAvailable())
           throw new Error("系统安全存储不可用，无法保存 FishAudio API Key。");
+        this.designs.clear();
         state.encryptedKey = safeStorage
           .encryptString(payload.apiKey)
           .toString("base64");
@@ -230,6 +309,7 @@ export class FishAudioService {
       });
     if (payload.action === "settings.clear")
       return this.mutate(async (state) => {
+        this.designs.clear();
         state.encryptedKey = null;
         return { hasApiKey: false };
       });
@@ -266,7 +346,8 @@ export class FishAudioService {
 
   private async listCatalog(
     state: State,
-    requester: Requester
+    requester: Requester,
+    signal?: AbortSignal
   ): Promise<FishAudioCatalogItem[]> {
     const entries: FishAudioCatalogItem[] = [];
     const add = (id: string, title: string, createdAt?: string) => {
@@ -285,7 +366,8 @@ export class FishAudioService {
         state,
         `/model?self=true&page_size=100&page_number=${page}`,
         { method: "GET" },
-        requester
+        requester,
+        signal
       );
       if (!isObject(response) || !Array.isArray(response.items))
         throw new Error("FishAudio 声音列表格式无效。");

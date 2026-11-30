@@ -1,3 +1,5 @@
+import { constants } from "node:fs";
+import { copyFile, readFile, chmod } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { cp, lstat, readdir, readlink, realpath, symlink, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -114,4 +116,33 @@ export async function prepareAssistantStorage(workspace: string, environment: No
   if (pluginsExist) await rm(oldPlugins, { recursive: true });
   await connectPluginProfiles(workspace, environment);
   return paths;
+}
+
+export function assistantProfilePatch(workspace: string, environment = process.env) {
+  return environment.METAVERSE_CONFIGS_ROOT
+    ? join(environment.METAVERSE_CONFIGS_ROOT, "assistant", "cordis.patch.yml")
+    : join(assistantPluginProfiles(workspace, environment), "web", "cordis.patch.yml");
+}
+
+export async function prepareModelSettings(workspace: string, environment: NodeJS.ProcessEnv) {
+  const home = join(workspace, "assistant");
+  const patch = assistantProfilePatch(workspace, environment);
+  if (!environment.METAVERSE_CONFIGS_ROOT) return { directory: home, patch };
+  const directory = ensureStorageDirectory(dirname(patch));
+  const legacyPatch = join(assistantPluginProfiles(workspace, environment), "web", "cordis.patch.yml");
+  for (const [source, target] of [
+    [legacyPatch, patch],
+    [join(home, ".credentials.yaml"), join(directory, ".credentials.yaml")]
+  ] as const) {
+    if (!(await exists(source))) continue;
+    if (!(await lstat(source)).isFile()) throw new Error("旧模型配置必须是普通文件。");
+    if (await exists(target)) {
+      if (!(await lstat(target)).isFile()) throw new Error("共享模型配置必须是普通文件。");
+    } else {
+      await copyFile(source, target, constants.COPYFILE_EXCL);
+      await chmod(target, 0o600);
+    }
+    if (source !== legacyPatch && (await readFile(source)).equals(await readFile(target))) await rm(source);
+  }
+  return { directory, patch };
 }

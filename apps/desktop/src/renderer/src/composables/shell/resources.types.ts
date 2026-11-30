@@ -1,62 +1,39 @@
 import { useLazyApprovalNavigationCoordinator } from "../../composables/useLazyApprovalNavigationCoordinator";
-import { useWorkspaceResourceNavigation } from "../../composables/useWorkspaceResourceNavigation";
-import type { EditorTextReferenceNavigation } from "../../types/conversation";
+import { useWorkspaceResourceCoordinator } from "../../composables/useWorkspaceResourceCoordinator";
 import type {
   EditorDraftState,
   WorkspaceDocument
 } from "../../types/workspace";
 import type { ApprovalNavigationTarget } from "../../utils/approvalNavigation";
 export interface ResourcesRuntime {
-  activeAgentDocument: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["activeAgentDocument"];
   activeRightPanePreferenceKey: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["activeRightPanePreferenceKey"];
-  clearEditorSelectionReferences: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["clearEditorSelectionReferences"];
   disposeWorkspaceResources: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["dispose"];
   ensureCatalogDocumentLoaded: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["ensureCatalogDocumentLoaded"];
   ensureCatalogDocumentsLoaded: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["ensureCatalogDocumentsLoaded"];
   findResourceNodeIn: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["findResourceNodeIn"];
-  hydratedCatalogSnapshot: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["hydratedCatalogSnapshot"];
-  insertEditorSelectionReference: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["insertEditorSelectionReference"];
   liveWorkspaceDocuments: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["liveWorkspaceDocuments"];
-  locateEditorSelectionReference: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["locateEditorSelectionReference"];
-  removeEditorSelectionReference: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["removeEditorSelectionReference"];
   resourceNode: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["resourceNode"];
   selectResource: ReturnType<
-    typeof useWorkspaceResourceNavigation
+    typeof useWorkspaceResourceCoordinator
   >["selectResource"];
-  libraryCatalogContextDocuments: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["libraryCatalogContextDocuments"];
   writingEditorViewModel: import("vue").ComputedRef<{
     document: Readonly<WorkspaceDocument>;
     resourceId: string;
     draftState: EditorDraftState | undefined;
-    locateReference: EditorTextReferenceNavigation | undefined;
     locked: boolean;
     lockedLabel: string | undefined;
     saving: boolean;
@@ -74,11 +51,4 @@ export interface ResourcesRuntime {
   disposeLazyApprovalNavigationCoordinator: ReturnType<
     typeof useLazyApprovalNavigationCoordinator
   >["dispose"];
-  locateAcceptedEditProposal: (input: {
-    runId: string;
-    proposalId: string;
-  }) => Promise<void>;
-  activePromptDocument: ReturnType<
-    typeof useWorkspaceResourceNavigation
-  >["activePromptDocument"];
 }

@@ -1,19 +1,11 @@
+import { describe, expect, it } from "vitest";
 import {
-  AgentMessageCompletedEventEnvelopeSchema,
-  AgentMessageDeltaEventEnvelopeSchema,
   CommandEnvelopeSchema,
-  PROMPT_IMAGE_ATTACHMENT_MAX_BYTES,
   PROTOCOL_VERSION,
-  SystemEventEnvelopeSchema,
   SystemHealthPayloadSchema,
-  UserPromptAttachmentsSchema,
   UtilityWorkerNameSchema,
-  createEnvelope,
-  describe,
-  expect,
-  it,
-  runtime
-} from "./index.test-support";
+  createEnvelope
+} from "./index";
 
 const REMOVED_EXECUTION_COMMAND_TYPES = [
   "session.prompt",
@@ -98,99 +90,5 @@ describe("desktop contracts: commands and prompts", () => {
         ]
       }).success
     ).toBe(false);
-  });
-
-  it("accepts extracted text and base64 image prompt attachments", () => {
-    const attachments = UserPromptAttachmentsSchema.parse([
-      {
-        id: "attachment_notes",
-        kind: "text",
-        name: "notes.md",
-        mediaType: "text/markdown",
-        size: 18,
-        content: "雨夜场景需要更压抑。"
-      },
-      {
-        id: "attachment_reference",
-        kind: "image",
-        name: "reference.png",
-        mediaType: "image/png",
-        size: 3,
-        data: "AQID"
-      }
-    ]);
-
-    expect(attachments.map((attachment) => attachment.kind)).toEqual([
-      "text",
-      "image"
-    ]);
-    expect(() =>
-      UserPromptAttachmentsSchema.parse([
-        {
-          id: "too_large",
-          kind: "image",
-          name: "too-large.png",
-          mediaType: "image/png",
-          size: PROMPT_IMAGE_ATTACHMENT_MAX_BYTES + 1,
-          data: "AQID"
-        }
-      ])
-    ).toThrow();
-    expect(() =>
-      UserPromptAttachmentsSchema.parse([
-        {
-          id: "forged_size",
-          kind: "image",
-          name: "forged.png",
-          mediaType: "image/png",
-          size: 1,
-          data: "AQID"
-        }
-      ])
-    ).toThrow();
-  });
-
-  it("accepts delta and completion events with consistent envelope identity", () => {
-    const delta = createEnvelope(
-      "agent.message_delta",
-      {
-        sessionId: "session_1",
-        runId: "run_1",
-        messageId: "message_1",
-        delta: "第一段",
-        runtime
-      },
-      {
-        id: "event_delta",
-        context: { sessionId: "session_1", runId: "run_1" }
-      }
-    );
-    const completed = createEnvelope(
-      "agent.message_completed",
-      {
-        sessionId: "session_1",
-        runId: "run_1",
-        messageId: "message_1",
-        role: "assistant" as const,
-        content: "第一段",
-        thinking: "先理解上下文。",
-        stopReason: "stop",
-        runtime
-      },
-      {
-        id: "event_completed",
-        context: { sessionId: "session_1", runId: "run_1" }
-      }
-    );
-
-    expect(
-      AgentMessageDeltaEventEnvelopeSchema.parse(delta).payload.delta
-    ).toBe("第一段");
-    expect(
-      AgentMessageCompletedEventEnvelopeSchema.parse(completed).payload.content
-    ).toBe("第一段");
-    expect(SystemEventEnvelopeSchema.parse(completed).type).toBe(
-      "agent.message_completed"
-    );
   });
 });

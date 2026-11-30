@@ -6,7 +6,6 @@ export const REQUIRED_RUNTIME_FILES = [
   "package.json",
   "out/main/index.js",
   "out/main/utilities/core-entry.js",
-  "out/main/utilities/conversation-storage/worker-entry.js",
   "out/preload/index.js",
   "out/preload/assistant-guest.js",
   "out/harness/runtime/launch.mjs",
@@ -49,7 +48,7 @@ function relativeImports(file, source) {
   return imports;
 }
 
-/** Validate archive contents, including shared bundles referenced by the nested worker entry. */
+/** Validate archive contents, including shared bundles referenced by the application entry points. */
 export function validateRuntimeFiles(files, read) {
   const entries = new Set(
     files.map((file) => file.replace(/^[/\\]+/, "").replaceAll("\\", "/"))

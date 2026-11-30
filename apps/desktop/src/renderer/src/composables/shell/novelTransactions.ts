@@ -59,7 +59,6 @@ export function useShellNovelTransactions(
       activateOpenedBook: deferShellAction(
         () => ports.novel.activateOpenedLongBook
       ),
-      loadAgentSettings: () => ports.features.loadLongAgentSettings(),
       saveActiveEditorChanges: deferShellAction(
         () => ports.novel.saveActiveLongEditorChanges
       ),
@@ -76,23 +75,6 @@ export function useShellNovelTransactions(
       ),
       selectWorkspaceFile: deferShellAction(
         () => ports.novel.selectLongWorkspaceFile
-      )
-    },
-    workflow: {
-      stopBookAgentRuns: deferShellAction(
-        () => ports.novel.stopLongBookAgentRuns
-      ),
-      quarantineBook: (bookId) =>
-        ports.novel.longWorkspaceProposals.discardBook(bookId),
-      reactivateBook: (bookId) =>
-        ports.novel.longWorkspaceProposals.activateBook(bookId),
-      disposeBookProposalState: deferShellAction(
-        () => ports.novel.disposeLongBookProposalState
-      )
-    },
-    conversations: {
-      disposeBookConversations: deferShellAction(
-        () => ports.novel.disposeLongBookConversations
       )
     },
     catalog: {
@@ -194,9 +176,11 @@ export function useShellNovelTransactions(
       refreshActiveWorkspace: deferShellAction(
         () => ports.novel.refreshActiveLongWorkspace
       ),
-      refreshWorkspaceAfterProposal: deferShellAction(
-        () => ports.novel.refreshLongProposalWorkspace
-      ),
+      async refreshWorkspaceAfterProposal(bookId) {
+        const updated = await ports.novel.refreshActiveLongWorkspace(bookId);
+        await ports.novel.loadLongBookList({ force: true });
+        return updated;
+      },
       selectWorkspaceFile: deferShellAction(
         () => ports.novel.selectLongWorkspaceFile
       ),

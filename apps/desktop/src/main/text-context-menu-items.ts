@@ -23,8 +23,7 @@ export function fallbackTextContext(
         : "none",
     password: params.formControlType === "input-password",
     hasSelection: Boolean(params.selectionText),
-    hasText: params.editFlags.canSelectAll,
-    canInsertReference: false
+    hasText: params.editFlags.canSelectAll
   };
 }
 
@@ -97,9 +96,6 @@ export function buildTextMenuItems(
       : context.kind === "readonly"
         ? [copy, separator(), selectAll]
         : [copy];
-  if (context.canInsertReference && selected && !context.password) {
-    items.unshift(item("insertReference", "插入输入框", true), separator());
-  }
   if (
     context.kind === "editable" &&
     context.canAddIllustration &&

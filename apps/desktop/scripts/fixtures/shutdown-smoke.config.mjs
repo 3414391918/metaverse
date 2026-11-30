@@ -23,7 +23,10 @@ export default {
             ) {
               delayed = true;
               console.log('DEEPWRITE_SHUTDOWN_SMOKE {"type":"module-pending"}');
-              setTimeout(next, 3_000);
+              setTimeout(() => {
+                console.log('DEEPWRITE_SHUTDOWN_SMOKE {"type":"module-released"}');
+                next();
+              }, 3_000);
             } else next();
           });
         }

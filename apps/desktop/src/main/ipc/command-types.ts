@@ -6,7 +6,6 @@ import type {
 } from "@deepwrite/contracts";
 import type { AgentTeamConfigStore } from "../agent-team-config-store";
 import type { AppearanceService } from "../appearance-service";
-import type { ChatAssistantProjectConfigStore } from "../chat-assistant-project-config-store";
 import type { ContinuationImportPreviewRegistry } from "../continuation-import-preview-registry";
 import type { readExternalLibraryEntries } from "../external-library-import";
 import type { GeneralSettingsStore } from "../general-settings-store";
@@ -18,7 +17,6 @@ import type { LongAgentConfigStore } from "../long-agent-config-store";
 import type { PromptTemplateStore } from "../prompt-template-store";
 import type { ToolLibraryStore } from "../tool-library-store";
 import type { exportLongManuscript } from "../long-manuscript-export";
-import type { createRendererStateFlushCoordinator } from "../renderer-state-flush";
 import type { UtilitySupervisor } from "../supervisor";
 import type { WorkspaceDirectoryStore } from "../workspace-directory-store";
 import type {
@@ -33,7 +31,6 @@ export interface IpcCommandContext {
   dialog: Pick<Electron.Dialog, "showOpenDialog" | "showSaveDialog">;
   continuationImportPreviews: ContinuationImportPreviewRegistry;
   legacySyncPreviews: LegacySyncPreviewRegistry;
-  requireChatAssistantProjectConfigStore: () => ChatAssistantProjectConfigStore;
   requireAgentTeamConfigStore: () => AgentTeamConfigStore;
   requireLibraryAgentConfigStore: () => LibraryAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
@@ -46,7 +43,6 @@ export interface IpcCommandContext {
   exportLongManuscript: typeof exportLongManuscript;
   remoteFetch?: (input: string, init?: RequestInit) => Promise<Response>;
   fishAudioFetch?: (input: string, init?: RequestInit) => Promise<Response>;
-  rendererStateFlush: ReturnType<typeof createRendererStateFlushCoordinator>;
   readExternalLibraryEntries: typeof readExternalLibraryEntries;
   importLegacyLibraryArchives: typeof importLegacyLibraryArchives;
   cachedAppearanceSettings: () => AppearanceSettings;

@@ -119,10 +119,6 @@ interface HarnessOverrides {
   readonly books?: readonly LongBookSummary[];
   readonly api?: Partial<LongWorkspaceRendererApi>;
   readonly session?: Partial<LongBookLifecycleCoordinatorOptions["session"]>;
-  readonly workflow?: Partial<LongBookLifecycleCoordinatorOptions["workflow"]>;
-  readonly conversations?: Partial<
-    LongBookLifecycleCoordinatorOptions["conversations"]
-  >;
   readonly catalog?: Partial<LongBookLifecycleCoordinatorOptions["catalog"]>;
   readonly manuscript?: Partial<
     LongBookLifecycleCoordinatorOptions["manuscript"]
@@ -212,7 +208,6 @@ function createHarness(overrides: HarnessOverrides = {}) {
         opened.summary
       ];
     }),
-    loadAgentSettings: vi.fn(async () => undefined),
     saveActiveEditorChanges: vi.fn(async () => true),
     saveActiveEditorBeforeLeaving: vi.fn(async () => true),
     openBook: vi.fn(async (bookId: string) => {
@@ -226,17 +221,6 @@ function createHarness(overrides: HarnessOverrides = {}) {
     invalidateWorkspaceRefresh: vi.fn(),
     selectWorkspaceFile: vi.fn(async () => true),
     ...overrides.session
-  };
-  const workflow = {
-    stopBookAgentRuns: vi.fn(async () => undefined),
-    quarantineBook: vi.fn(async () => undefined),
-    reactivateBook: vi.fn(async () => undefined),
-    disposeBookProposalState: vi.fn(async () => undefined),
-    ...overrides.workflow
-  };
-  const conversations = {
-    disposeBookConversations: vi.fn(async () => undefined),
-    ...overrides.conversations
   };
   const catalog = {
     loadBookList: vi.fn(async () => undefined),
@@ -266,8 +250,6 @@ function createHarness(overrides: HarnessOverrides = {}) {
     api: () => api,
     state,
     session,
-    workflow,
-    conversations,
     catalog,
     resources,
     manuscript,
@@ -277,14 +259,12 @@ function createHarness(overrides: HarnessOverrides = {}) {
   return {
     api,
     catalog,
-    conversations,
     coordinator: useLongBookLifecycleCoordinator(options),
     manuscript,
     notifications,
     resources,
     session,
-    state,
-    workflow
+    state
   };
 }
 
@@ -439,7 +419,7 @@ describe("useLongBookLifecycleCoordinator", () => {
   });
 
   it.each(["delete", "unregister"] as const)(
-    "handles %s with ordered cleanup and preserves history only on unregister",
+    "handles %s and refreshes the book catalog",
     async (action) => {
       const events: string[] = [];
       const test = createHarness({
@@ -448,22 +428,6 @@ describe("useLongBookLifecycleCoordinator", () => {
           [action]: vi.fn(async ({ bookId }: { bookId: string }) => {
             events.push("api");
             return { bookId, removed: true };
-          })
-        },
-        workflow: {
-          stopBookAgentRuns: vi.fn(async () => {
-            events.push("stop");
-          }),
-          quarantineBook: vi.fn(async () => {
-            events.push("quarantine");
-          }),
-          disposeBookProposalState: vi.fn(async () => {
-            events.push("workflow-state-dispose");
-          })
-        },
-        conversations: {
-          disposeBookConversations: vi.fn(async () => {
-            events.push("conversation-dispose");
           })
         },
         session: {
@@ -481,25 +445,13 @@ describe("useLongBookLifecycleCoordinator", () => {
       await test.coordinator.handleLongBookAction(bookAction(action));
       await test.coordinator.confirmLongBookRemoval();
 
-      expect(events).toEqual([
-        "stop",
-        "quarantine",
-        "api",
-        "workflow-state-dispose",
-        "conversation-dispose",
-        "clear-active",
-        "book-list"
-      ]);
+      expect(events).toEqual(["api", "clear-active", "book-list"]);
       expect(test.state.longBooks.value).toEqual([]);
       expect(test.state.bookRemovalTarget.value).toBeNull();
-      expect(test.conversations.disposeBookConversations).toHaveBeenCalledWith(
-        BOOK_A,
-        { clearPersistence: action === "delete" }
-      );
     }
   );
 
-  it("reactivates a quarantined book when the removal API fails", async () => {
+  it("keeps the book when removal fails", async () => {
     const events: string[] = [];
     const test = createHarness({
       activeBookId: null,
@@ -508,20 +460,6 @@ describe("useLongBookLifecycleCoordinator", () => {
           events.push("api");
           throw new Error("disk denied");
         })
-      },
-      workflow: {
-        stopBookAgentRuns: vi.fn(async () => {
-          events.push("stop");
-        }),
-        quarantineBook: vi.fn(async () => {
-          events.push("quarantine");
-        }),
-        reactivateBook: vi.fn(async () => {
-          events.push("reactivate");
-        }),
-        disposeBookProposalState: vi.fn(async () => {
-          events.push("workflow-state-dispose");
-        })
       }
     });
 
@@ -529,14 +467,14 @@ describe("useLongBookLifecycleCoordinator", () => {
     const target = test.state.bookRemovalTarget.value;
     await test.coordinator.confirmLongBookRemoval();
 
-    expect(events).toEqual(["stop", "quarantine", "api", "reactivate"]);
+    expect(events).toEqual(["api"]);
     expect(test.state.bookRemovalTarget.value).toBe(target);
     expect(test.state.longBooks.value).toHaveLength(1);
     expect(test.notifications.error).toHaveBeenCalledWith("disk denied");
     expect(test.state.bookActionPending.value).toBe(false);
   });
 
-  it("waits for issued removal I/O on dispose, performs durable cleanup, and suppresses late UI publication", async () => {
+  it("waits for issued removal I/O on dispose, and suppresses late UI publication", async () => {
     const pendingDelete = deferred<{ bookId: string; removed: boolean }>();
     const events: string[] = [];
     const test = createHarness({
@@ -545,22 +483,6 @@ describe("useLongBookLifecycleCoordinator", () => {
         delete: vi.fn(() => {
           events.push("api");
           return pendingDelete.promise;
-        })
-      },
-      workflow: {
-        stopBookAgentRuns: vi.fn(async () => {
-          events.push("stop");
-        }),
-        quarantineBook: vi.fn(async () => {
-          events.push("quarantine");
-        }),
-        disposeBookProposalState: vi.fn(async () => {
-          events.push("workflow-state-dispose");
-        })
-      },
-      conversations: {
-        disposeBookConversations: vi.fn(async () => {
-          events.push("conversation-dispose");
         })
       },
       session: {
@@ -578,7 +500,7 @@ describe("useLongBookLifecycleCoordinator", () => {
     await test.coordinator.handleLongBookAction(bookAction("delete"));
     const removal = test.coordinator.confirmLongBookRemoval();
     await flushMicrotasks();
-    expect(events).toEqual(["stop", "quarantine", "api"]);
+    expect(events).toEqual(["api"]);
 
     let disposeSettled = false;
     const disposing = test.coordinator.dispose().then(() => {
@@ -590,13 +512,7 @@ describe("useLongBookLifecycleCoordinator", () => {
     pendingDelete.resolve({ bookId: BOOK_A, removed: true });
     await Promise.all([removal, disposing]);
 
-    expect(events).toEqual([
-      "stop",
-      "quarantine",
-      "api",
-      "workflow-state-dispose",
-      "conversation-dispose"
-    ]);
+    expect(events).toEqual(["api"]);
     expect(test.state.longBooks.value).toHaveLength(1);
     expect(test.state.bookRemovalTarget.value).not.toBeNull();
     expect(test.notifications.success).not.toHaveBeenCalled();

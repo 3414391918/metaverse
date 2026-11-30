@@ -9,7 +9,6 @@ defineProps<{
       | "document"
       | "resourceId"
       | "draftState"
-      | "locateReference"
       | "locked"
       | "lockedLabel"
       | "saving"

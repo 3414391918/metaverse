@@ -17,7 +17,6 @@ import { longNavigationNodeId } from "../utils/longWorkspaceResourceTree";
 import type { LongManuscriptExportRequest } from "../utils/longManuscriptExport";
 
 import type {
-  MaybePromise,
   PendingLane,
   LongBindingsDialogMode,
   LongBookLifecycleCoordinatorOptions,
@@ -26,7 +25,6 @@ import type {
 export type * from "./longBookLifecycleTypes";
 import { useLongConflictResolution } from "./useLongConflictResolution";
 import { createLongManuscriptExportFlow } from "./useLongManuscriptExportFlow";
-import { disposeLongBookRemovalRuntime } from "./book-removal-runtime";
 
 interface PendingLease {
   readonly lane: PendingLane;
@@ -50,14 +48,12 @@ export function useLongBookLifecycleCoordinator(
 ) {
   const {
     catalog,
-    conversations,
     manuscript,
     notifications: uiMessage,
     resources,
     scheduler,
     session,
-    state,
-    workflow
+    state
   } = options;
 
   let disposed = false;
@@ -123,15 +119,6 @@ export function useLongBookLifecycleCoordinator(
     });
   }
 
-  function issueTrackedBackground(task: () => MaybePromise<unknown>): void {
-    if (disposed) return;
-    const operation = Promise.resolve()
-      .then(task)
-      .catch(() => undefined);
-    inFlightOperations.add(operation);
-    void operation.finally(() => inFlightOperations.delete(operation));
-  }
-
   function beginDialogRequest(): number | null {
     if (disposed) return null;
     return ++dialogRequestEpoch;
@@ -188,7 +175,6 @@ export function useLongBookLifecycleCoordinator(
 
   function activateLongBookWorkspace(opened: LongOpenBookResult): void {
     if (disposed) return;
-    issueTrackedBackground(() => session.loadAgentSettings());
     session.activateOpenedBook(opened);
     state.selectedResourceId.value = longBookResourceId(opened.book.id);
     resources.showConversation();
@@ -854,16 +840,6 @@ export function useLongBookLifecycleCoordinator(
     state.bookRemovalTarget.value = null;
   }
 
-  async function compensateQuarantine(bookId: string): Promise<void> {
-    try {
-      await workflow.reactivateBook(bookId);
-    } catch (error: unknown) {
-      if (!disposed) {
-        uiMessage.error(errorMessage(error, "恢复小说运行状态失败。"));
-      }
-    }
-  }
-
   function confirmLongBookRemoval(): Promise<void> {
     const api = options.api();
     const target = state.bookRemovalTarget.value;
@@ -872,8 +848,6 @@ export function useLongBookLifecycleCoordinator(
     if (!lease) return Promise.resolve();
     const requestId = requestForTarget(target);
     return runWithLease(lease, async () => {
-      let quarantined = false;
-      let durablyRemoved = false;
       try {
         if (
           state.activeBookId.value === target.bookId &&
@@ -887,30 +861,11 @@ export function useLongBookLifecycleCoordinator(
         ) {
           return;
         }
-        await workflow.stopBookAgentRuns(target.bookId);
-        if (
-          !leaseIsCurrent(lease) ||
-          !targetIsCurrent(state.bookRemovalTarget, target, requestId)
-        ) {
-          return;
-        }
-        quarantined = true;
-        await workflow.quarantineBook(target.bookId);
-        if (
-          !leaseIsCurrent(lease) ||
-          !targetIsCurrent(state.bookRemovalTarget, target, requestId)
-        ) {
-          await compensateQuarantine(target.bookId);
-          quarantined = false;
-          return;
-        }
         const result =
           target.action === "delete"
             ? await api.delete({ bookId: target.bookId })
             : await api.unregister({ bookId: target.bookId });
         if (!result.removed) {
-          await compensateQuarantine(target.bookId);
-          quarantined = false;
           if (!leaseIsCurrent(lease)) return;
           if (targetIsCurrent(state.bookRemovalTarget, target, requestId)) {
             state.bookRemovalTarget.value = null;
@@ -919,14 +874,6 @@ export function useLongBookLifecycleCoordinator(
           await catalog.loadBookList({ force: true });
           return;
         }
-        durablyRemoved = true;
-        quarantined = false;
-        const cleanupError = await disposeLongBookRemovalRuntime({
-          bookId: target.bookId,
-          action: target.action,
-          workflow,
-          conversations
-        });
         if (!leaseIsCurrent(lease)) return;
         state.longBooks.value = state.longBooks.value.filter(
           ({ id }) => id !== target.bookId
@@ -945,22 +892,13 @@ export function useLongBookLifecycleCoordinator(
           targetCurrent &&
           dialogRequestIsCurrent(requestId)
         ) {
-          if (cleanupError) {
-            uiMessage.error(
-              errorMessage(cleanupError, "小说已移除，但本地运行状态清理失败。")
-            );
-          } else {
-            uiMessage.success(
-              target.action === "delete"
-                ? `已永久删除小说“${target.title}”`
-                : `已从创作空间移除“${target.title}”，磁盘文件仍保留`
-            );
-          }
+          uiMessage.success(
+            target.action === "delete"
+              ? `已永久删除小说“${target.title}”`
+              : `已从创作空间移除“${target.title}”，磁盘文件仍保留`
+          );
         }
       } catch (error: unknown) {
-        if (quarantined && !durablyRemoved) {
-          await compensateQuarantine(target.bookId);
-        }
         if (leaseIsCurrent(lease) && dialogRequestIsCurrent(requestId)) {
           uiMessage.error(errorMessage(error, "处理小说项目失败。"));
         }

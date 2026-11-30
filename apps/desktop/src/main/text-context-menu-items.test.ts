@@ -24,8 +24,7 @@ const context: TextContextMenuContext = {
   kind: "editable",
   password: false,
   hasSelection: true,
-  hasText: true,
-  canInsertReference: false
+  hasText: true
 };
 const build = (
   overrides: Partial<TextContextMenuContext> = {},
@@ -92,27 +91,14 @@ describe("native text menu policy", () => {
       build({ kind: "readonly" }).map((item) => item.action ?? item.type)
     ).toEqual(["copy", "separator", "selectAll"]);
   });
-  it("adds reference insertion to selected content, but not empty or password fields", () => {
-    expect(
-      build({ kind: "selection", canInsertReference: true }).map(
-        (item) => item.action ?? item.type
-      )
-    ).toEqual(["insertReference", "separator", "copy"]);
-    expect(
-      build({ canInsertReference: true, hasSelection: false }).some(
-        (item) => item.action === "insertReference"
-      )
-    ).toBe(false);
-    const passwordItems = build({ password: true, canInsertReference: true });
+  it("disables copying and cutting in password fields", () => {
+    const passwordItems = build({ password: true });
     expect(passwordItems.find((item) => item.action === "copy")?.enabled).toBe(
       false
     );
     expect(passwordItems.find((item) => item.action === "cut")?.enabled).toBe(
       false
     );
-    expect(
-      passwordItems.some((item) => item.action === "insertReference")
-    ).toBe(false);
   });
   it("uses the editor history for undo/redo, including programmatic edits", () => {
     const items = build({ history: { canUndo: false, canRedo: true } });
@@ -126,8 +112,7 @@ describe("native text menu policy", () => {
   it("does not create menus for excluded targets and has a native-only fallback", () => {
     expect(build({ kind: "none" })).toEqual([]);
     expect(fallbackTextContext(params)).toMatchObject({
-      kind: "editable",
-      canInsertReference: false
+      kind: "editable"
     });
     expect(fallbackTextContext({ ...params, isEditable: false })).toMatchObject(
       { kind: "none" }

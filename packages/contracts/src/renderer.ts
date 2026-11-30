@@ -4,7 +4,6 @@ export type * from "./app-alert";
 export type * from "./agent-team";
 export type * from "./agent-team-catalog";
 export type * from "./catalog";
-export type * from "./chat-assistant";
 export type * from "./envelope";
 export type * from "./expert-draft";
 export type * from "./general-settings";
@@ -30,8 +29,7 @@ export { MATERIAL_STAGE_KINDS } from "./material-stages";
 export type * from "./models";
 export type * from "./model-usage";
 export type * from "./preload-api";
-export type * from "./renderer-state";
-export type * from "./session";
+export type * from "./agent-usage";
 export type * from "./skill-markdown";
 export type * from "./script-workspace";
 export type * from "./script-agent-settings";
@@ -42,11 +40,6 @@ export type * from "./update";
 export type * from "./workspace";
 export type * from "./workspace-directory";
 export type * from "./writing-context";
-export {
-  ChatAssistantRoleplayConfigSchema,
-  CHAT_ASSISTANT_ROLEPLAY_PROMPT_SUFFIX,
-  CHAT_ASSISTANT_PROJECT_PROMPT_MAX_LENGTH
-} from "./chat-assistant-base";
 export {
   parseMaterialMarkdown,
   resolveMaterialMetadata
@@ -237,28 +230,6 @@ export {
   resolveScriptWorkspaceAgentIdForStage,
   resolveScriptWorkspaceConversationLaneIdForStage
 } from "./script-workspace";
-// Use the defining modules: the session barrel also evaluates Agent commands.
-export {
-  ATTACHED_CONTEXT_MAX_CONTENT_LENGTH,
-  ATTACHED_CONTEXT_MAX_ITEMS,
-  WorkspaceRuntimeContextSchema
-} from "./session/runtime";
-export { AgentEvaluationSnapshotSchema } from "./session/evaluation";
-export {
-  LongChapterBodyChangeSchema,
-  LongCharacterFileChangeSchema,
-  LongWorldbuildingFileChangeSchema
-} from "./session/long-proposals";
-export { LongMutationProposalEventEnvelopeSchema } from "./session/envelopes";
-export {
-  PROMPT_ATTACHMENT_MAX_ITEMS,
-  PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES,
-  PROMPT_IMAGE_ATTACHMENT_MAX_BYTES,
-  PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH,
-  PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH,
-  PromptImageAttachmentSchema,
-  PromptTextAttachmentSchema
-} from "./session/attachments";
 export { parseSkillMarkdown } from "./skill-markdown";
 export {
   readSkillMarkdownMetadata,
@@ -301,14 +272,6 @@ export {
   defaultBuiltinSubagentSettings
 } from "./builtin-subagents";
 export { LibraryManagementScopeSchema } from "./library-management-scope";
-export type * from "./conversation-history";
-export {
-  CONVERSATION_HISTORY_PAGE_BYTES,
-  CONVERSATION_HISTORY_BATCH_BYTES,
-  CONVERSATION_HISTORY_TEXT_CHUNK_SIZE
-} from "./conversation-history-limits";
-export { conversationHistoryJsonBytes } from "./conversation-history-json-size";
-export type * from "./conversation-export";
 export * from "./revision-analysis";
 export * from "./revision-analysis-defaults";
 export * from "./revision-analysis-budget";
@@ -343,6 +306,15 @@ export type {
   ResourceManagerResult,
   ResourceEntry
 } from "./resource-manager";
+export type {
+  LongReadChapterAudioInput,
+  LongReadChapterAudioResult,
+  LongReplaceChapterAudioInput,
+  LongReplaceChapterAudioResult,
+  LongDeleteChapterAudioInput,
+  LongDeleteChapterAudioResult
+} from "./long-chapter-audio";
+export { LONG_CHAPTER_AUDIO_MAX_BYTES } from "./long-chapter-audio";
 export type {
   LongReadChapterVideoInput,
   LongReadChapterVideoResult,

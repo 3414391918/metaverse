@@ -17,7 +17,6 @@ import type {
   LongStructureMutationCompletion,
   LongWorkspaceSelection
 } from "../types/longWorkspace";
-import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 import LongWorkspaceEditor from "./LongWorkspaceEditor.vue";
 
@@ -104,8 +103,7 @@ const emit = defineEmits<{
 }>();
 
 const { captureEditorPort } = useLongWorkspaceModuleEditorBridge({
-  publish: (port) => emit("editorPortChange", port),
-  warn: (message) => uiMessage.warning(message)
+  publish: (port) => emit("editorPortChange", port)
 });
 
 function forwardSelectCharacter(

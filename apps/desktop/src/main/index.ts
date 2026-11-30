@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { configureApplicationStorage } from "../storage-paths";
+import { startVoiceToolBridge } from "./voice-tool-bridge";
 import { stopAssistant } from "./assistant-service";
 import {
   createDefaultAppearanceSettings,
@@ -26,7 +27,6 @@ import {
 } from "./appearance-font-protocol";
 import { configureBootstrapEnvironment } from "./bootstrap-environment";
 import { ContinuationImportPreviewRegistry } from "./continuation-import-preview-registry";
-import { guardConversationWindowClose } from "./conversation-window-close";
 import { createDesktopWindow } from "./create-desktop-window";
 import { createDesktopServiceAccessors } from "./desktop-service-accessors";
 import { createDesktopServices } from "./desktop-services";
@@ -34,7 +34,6 @@ import { createDesktopStartup } from "./desktop-startup";
 import { electronRemoteFetch } from "./electron-remote-fetch";
 import { readExternalLibraryEntries } from "./external-library-import";
 import { createGracefulShutdown } from "./graceful-shutdown";
-import { disposeConversationExports } from "./ipc/conversation-export-commands";
 import { registerDesktopCommandIpc } from "./ipc/register-command-ipc";
 import { registerUpdateAlertIpc } from "./ipc/update-alert-ipc";
 import {
@@ -53,7 +52,6 @@ import { exportLongManuscript } from "./long-manuscript-export";
 import { createMainWindowStartupGate } from "./main-window-startup-gate";
 import { createMenuBarTray } from "./menu-bar-tray";
 import { applyNativeAppearanceChrome } from "./native-appearance-chrome";
-import { createRendererStateFlushCoordinator } from "./renderer-state-flush";
 import { UtilitySupervisor } from "./supervisor";
 import { UpdateService } from "./update-service";
 import { createUtilityEventHandlers } from "./utility-event-handlers";
@@ -62,6 +60,7 @@ registerAppearanceFontScheme();
 registerLongImageScheme();
 const desktopStartup = createDesktopStartup();
 let desktopServices: ReturnType<typeof createDesktopServices> | undefined;
+let voiceBridge: Awaited<ReturnType<typeof startVoiceToolBridge>> | undefined;
 let mainWindow: BrowserWindow | undefined;
 let cachedAppearanceSettings: AppearanceSettings =
   createDefaultAppearanceSettings();
@@ -75,7 +74,6 @@ const { destroyMenuBarTray, syncMenuBarTray } = createMenuBarTray({
 });
 let updateService: UpdateService | undefined;
 let appAlertStore: AppAlertStore | undefined;
-const rendererStateFlush = createRendererStateFlushCoordinator();
 const continuationImportPreviews = new ContinuationImportPreviewRegistry();
 const legacySyncPreviews = new LegacySyncPreviewRegistry();
 const mainWindowStartupGate = createMainWindowStartupGate(() =>
@@ -89,11 +87,9 @@ function broadcastEvent(event: SystemEventEnvelope): void {
   }
 }
 const gracefulShutdown = createGracefulShutdown({
-  flushRenderer: async () => {
-    await rendererStateFlush.request(mainWindow);
-    mainWindow?.close();
-  },
+  closeWindow: () => mainWindow?.close(),
   shutdownUtilities: async () => {
+    await voiceBridge?.close();
     await stopAssistant();
     await supervisor.shutdownAll();
   },
@@ -102,13 +98,6 @@ const gracefulShutdown = createGracefulShutdown({
     destroyMenuBarTray();
     if (installUpdate && updateService) updateService.quitAndInstall();
     else app.quit();
-  },
-  cancel(error) {
-    quitting = false;
-    console.warn(
-      "DeepWrite shutdown was canceled before conversations were saved:",
-      error
-    );
   }
 });
 function beginGracefulShutdown(
@@ -153,24 +142,7 @@ function createMainWindow(): BrowserWindow {
       window.hide();
     }
   });
-  guardConversationWindowClose(window, {
-    skip: () =>
-      quitting || shutdownComplete || cachedGeneralSettings.showInMenuBar,
-    flush: () => rendererStateFlush.request(window),
-    onError: (error) =>
-      console.warn("DeepWrite window close was canceled:", error)
-  });
-  window.webContents.on("did-start-loading", () =>
-    rendererStateFlush.reset(windowWebContentsId)
-  );
   window.on("closed", () => {
-    rendererStateFlush.reset(windowWebContentsId);
-    void disposeConversationExports({
-      supervisor,
-      dialog,
-      getMainWindow: requireMainWindow,
-      senderWebContentsId: windowWebContentsId
-    });
     continuationImportPreviews.clearForWebContents(windowWebContentsId);
     legacySyncPreviews.clearForWebContents(windowWebContentsId);
     if (mainWindow === window) {
@@ -195,7 +167,6 @@ function syncGeneralSettings(settings: GeneralSettings): void {
   syncMenuBarTray();
 }
 const {
-  requireChatAssistantProjectConfigStore,
   requireAgentTeamConfigStore,
   requireLibraryAgentConfigStore,
   requireLongAgentConfigStore,
@@ -259,7 +230,6 @@ function registerIpc(): void {
       dialog,
       continuationImportPreviews,
       legacySyncPreviews,
-      requireChatAssistantProjectConfigStore,
       requireAgentTeamConfigStore,
       requireLibraryAgentConfigStore,
       requireLongAgentConfigStore,
@@ -272,7 +242,6 @@ function registerIpc(): void {
       exportLongManuscript,
       remoteFetch: electronRemoteFetch,
       fishAudioFetch: electronRemoteFetch,
-      rendererStateFlush,
       readExternalLibraryEntries,
       importLegacyLibraryArchives,
       cachedAppearanceSettings: () => cachedAppearanceSettings,
@@ -325,6 +294,20 @@ if (!hasSingleInstanceLock) {
         join(applicationStorage.root, "metadata")
       )
     );
+    // Voice tools also work for external agents while the desktop app is open.
+    try {
+      voiceBridge = await startVoiceToolBridge((payload, signal) =>
+        services.fishAudioService.executeVoiceTool(payload, electronRemoteFetch, signal)
+      );
+      services.workspaceDirectoryStore.isTransientMigrationEntry = voiceBridge.isTransientMigrationEntry;
+      services.workspaceDirectoryStore.onSelectionSaved = async (path) => {
+        try { await voiceBridge?.setWorkspace(path); }
+        catch (error) { desktopStartup.log.write("voice-tool.discovery.failed", { error }); }
+      };
+      await services.workspaceDirectoryStore.onSelectionSaved((await services.workspaceDirectoryStore.list()).path);
+    } catch (error) {
+      desktopStartup.log.write("voice-tool.start.failed", { error });
+    }
     await desktopStartup.step("prompt-templates", async () => {
       try {
         await services.promptTemplateStore.list();

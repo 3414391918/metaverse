@@ -1,7 +1,6 @@
 import { AgentTeamConfigStore } from "./agent-team-config-store";
 import { AppAlertStore } from "./app-alert-store";
 import { AppearanceService } from "./appearance-service";
-import { ChatAssistantProjectConfigStore } from "./chat-assistant-project-config-store";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { FishAudioService } from "./fish-audio-service";
 import { LibraryAgentConfigStore } from "./library-agent-config-store";
@@ -45,9 +44,6 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     appearanceService: new AppearanceService(userDataPath),
     generalSettingsStore: new GeneralSettingsStore(userDataPath),
     fishAudioService: new FishAudioService(userDataPath),
-    chatAssistantProjectConfigStore: new ChatAssistantProjectConfigStore(
-      userDataPath
-    ),
     updateService: new UpdateService(options.installUpdate),
     appAlertStore: new AppAlertStore(userDataPath)
   };

@@ -72,6 +72,14 @@ import type {
   LongDeleteChapterVideoResult,
   LongCopyChapterVideoResult
 } from "./long-chapter-video";
+import type {
+  LongReadChapterAudioInput,
+  LongReadChapterAudioResult,
+  LongReplaceChapterAudioInput,
+  LongReplaceChapterAudioResult,
+  LongDeleteChapterAudioInput,
+  LongDeleteChapterAudioResult
+} from "./long-chapter-audio";
 export interface LongPreloadApi {
   prepareCharacterAppearanceDirectory(
     input: LongPrepareCharacterAppearanceDirectoryInput
@@ -98,6 +106,15 @@ export interface LongPreloadApi {
     input: LongReadChapterImageInput
   ): Promise<LongCopyChapterImageResult>;
   readClipboardImage(): Promise<LongReadClipboardImageResult>;
+  readChapterAudio(
+    input: LongReadChapterAudioInput
+  ): Promise<LongReadChapterAudioResult>;
+  replaceChapterAudio(
+    input: LongReplaceChapterAudioInput
+  ): Promise<LongReplaceChapterAudioResult>;
+  deleteChapterAudio(
+    input: LongDeleteChapterAudioInput
+  ): Promise<LongDeleteChapterAudioResult>;
   readChapterVideo(
     input: LongReadChapterVideoInput
   ): Promise<LongReadChapterVideoResult>;

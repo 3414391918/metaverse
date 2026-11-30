@@ -5,14 +5,12 @@ import { expectSourceToContain } from "../../../test-utils/sourceText";
 import editorSource from "./RightEditorPane.vue?raw";
 import headerSource from "./LibraryEditorHeader.vue?raw";
 const source = editorSource + headerSource;
-import selectionMenuSource from "../../../main/text-context-menu-items.ts?raw";
 import writingWorkspaceSource from "./WritingWorkspaceModule.vue?raw";
 import persistenceCoordinatorSource from "../composables/useCatalogDocumentPersistence.ts?raw";
 import fixedTitleSource from "../utils/fixedWorkspaceDocumentTitle.ts?raw";
 import saveViewportSource from "../composables/useEditorSaveViewport.ts?raw";
 import scrollMemorySource from "../composables/useLongEditorScrollMemory.ts?raw";
 import textViewModeSource from "../composables/useTextViewMode.ts?raw";
-import selectionInsertionSource from "../composables/useEditorSelectionInsertion.ts?raw";
 
 import libraryPersistenceSource from "../composables/catalogLibraryPersistence.ts?raw";
 const persistenceSource =
@@ -171,29 +169,10 @@ describe("RightEditorPane expert draft navigation", () => {
     );
   });
 
-  it("offers one insert action only after right-clicking a selected editor range", () => {
-    expect(selectionMenuSource).toContain("插入输入框");
-    expect(source).toContain('@contextmenu="handleEditorContextMenu"');
-    expect(source).toContain('@contextmenu="handlePreviewContextMenu"');
-    expect(selectionInsertionSource).not.toContain("event.preventDefault()");
-    expect(selectionInsertionSource).toContain(
-      "function handlePreviewContextMenu"
-    );
-    expect(selectionInsertionSource).toContain(
-      "preview.contains(selection.getRangeAt(0).commonAncestorContainer)"
-    );
-    expect(selectionInsertionSource).not.toContain("handleEditorMouseup");
-    expect(selectionInsertionSource).not.toContain("handleEditorKeyup");
-    expect(source).toContain('emit("insertSelection", reference)');
-    expect(source).toContain(
-      'input.setSelectionRange(range.start, range.end, "forward")'
-    );
-  });
-
   it("disables composer references while keeping native text context actions", () => {
     expect(writingWorkspaceSource).toContain("<RightEditorPane");
     expect(writingWorkspaceSource).not.toContain("@insert-selection");
-    expect(source).toContain("allowReferences: false");
+    expect(source).toContain("useEditorHistoryMenu");
     expect(source).toContain('@contextmenu="handleEditorContextMenu"');
   });
 

@@ -21,6 +21,7 @@ const emit = defineEmits<{
   selection: [selection: ChapterVisualSelection];
   beforeinput: [event: InputEvent];
   keydown: [event: KeyboardEvent];
+  audioContextmenu: [event: MouseEvent, segment: ChapterVisualSegment];
   textContextmenu: [event: MouseEvent, offset: number];
 }>();
 
@@ -169,6 +170,17 @@ defineExpose({ focusRange, getSelection });
         :alt="segment.alt ?? ''"
         loading="lazy"
         draggable="false"
+      />
+      <audio
+        v-else-if="segment.kind === 'audio'"
+        class="chapter-visual-audio"
+        :data-segment-start="segment.start"
+        :data-segment-end="segment.end"
+        :src="segment.url"
+        controls
+        preload="none"
+        aria-label="播放台词配音"
+        @contextmenu.prevent.stop="emit('audioContextmenu', $event, segment)"
       />
       <video
         v-else

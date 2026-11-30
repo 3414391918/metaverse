@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceDirectoryStore } from "./workspace-directory-store";
+import { startVoiceToolBridge } from "./voice-tool-bridge";
 
 const temporaryRoots: string[] = [];
 
@@ -274,6 +275,39 @@ describe("WorkspaceDirectoryStore", () => {
     const after = await store.list();
     expect(after.path).toBe(await realpath(source));
     expect(after.directories).toHaveLength(2);
+  });
+
+  it("accepts an otherwise empty active target only with this bridge's own discovery file", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "deepwrite-migration-bridge-")));
+    temporaryRoots.push(root);
+    const source = join(root, "source");
+    const target = join(root, "target");
+    await Promise.all([mkdir(source), mkdir(target)]);
+    await writeFile(join(source, "book.txt"), "chapter");
+    const store = new WorkspaceDirectoryStore(join(root, "user-data"));
+    const bridge = await startVoiceToolBridge(async () => ({}));
+    try {
+      store.onSelectionSaved = bridge.setWorkspace;
+      store.isTransientMigrationEntry = bridge.isTransientMigrationEntry;
+      await store.save(source);
+      await store.save(target);
+      const directory = join(target, ".metaverse");
+      const file = join(directory, "voice-bridge.json");
+      const initial = await readFile(file, "utf8");
+      const migrate = () => store.migrateData(source, target);
+
+      await writeFile(join(directory, "notes"), "user file");
+      await expect(migrate()).rejects.toThrow("目标目录必须为空目录");
+      await rm(join(directory, "notes"));
+      await writeFile(file, "{}");
+      await expect(migrate()).rejects.toThrow("目标目录必须为空目录");
+      await writeFile(file, initial);
+      await migrate();
+      expect(await readFile(join(target, "book.txt"), "utf8")).toBe("chapter");
+      expect(await readFile(file, "utf8")).toBe(initial);
+    } finally {
+      await bridge.close();
+    }
   });
 
   it("rejects migrateData edge cases: unregistered, same, nested and parent targets", async () => {

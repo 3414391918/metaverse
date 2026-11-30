@@ -12,7 +12,6 @@ import type {
   LongWorkspaceIndexSnapshot
 } from "@deepwrite/contracts";
 import type { Ref } from "vue";
-import type { ConversationDisposalOptions } from "./book-removal-runtime";
 import type {
   LongBookRemovalTarget,
   LongBookRenameTarget,
@@ -25,7 +24,6 @@ import {
 } from "../types/longWorkspace";
 import type { LongManuscriptExportRequest } from "../utils/longManuscriptExport";
 
-export type MaybePromise<Value> = Value | Promise<Value>;
 export type PendingLane = "mutation" | "book-action" | "manuscript-export";
 export type LongBindingsDialogMode = "skill" | "material";
 
@@ -61,7 +59,6 @@ export interface LongBookLifecycleState {
 
 export interface LongBookLifecycleSessionPort {
   activateOpenedBook(opened: LongOpenBookResult): void;
-  loadAgentSettings(): MaybePromise<unknown>;
   saveActiveEditorChanges(): Promise<boolean>;
   saveActiveEditorBeforeLeaving(nextBookId?: string): Promise<boolean>;
   openBook(bookId: string): Promise<void>;
@@ -69,20 +66,6 @@ export interface LongBookLifecycleSessionPort {
   clearActiveBook(bookId: string): Promise<void>;
   invalidateWorkspaceRefresh(bookId: string): void;
   selectWorkspaceFile(selection: LongWorkspaceSelection): Promise<boolean>;
-}
-
-export interface LongBookLifecycleWorkflowPort {
-  stopBookAgentRuns(bookId: string): Promise<void>;
-  quarantineBook(bookId: string): MaybePromise<void>;
-  reactivateBook(bookId: string): MaybePromise<void>;
-  disposeBookProposalState(bookId: string): MaybePromise<void>;
-}
-
-export interface LongBookLifecycleConversationPort {
-  disposeBookConversations(
-    bookId: string,
-    options: ConversationDisposalOptions
-  ): MaybePromise<void>;
 }
 
 export interface LongBookLifecycleCatalogPort {
@@ -122,8 +105,6 @@ export interface LongBookLifecycleCoordinatorOptions {
   api(): LongWorkspaceRendererApi | undefined;
   state: LongBookLifecycleState;
   session: LongBookLifecycleSessionPort;
-  workflow: LongBookLifecycleWorkflowPort;
-  conversations: LongBookLifecycleConversationPort;
   catalog: LongBookLifecycleCatalogPort;
   resources: LongBookLifecycleResourcePort;
   manuscript: LongBookLifecycleManuscriptPort;

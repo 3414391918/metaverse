@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import source from "./MarkdownContent.vue?raw";
 import longEditorSource from "./LongWorkspaceEditor.vue?raw";
-import messageSource from "./MessageMarkdown.vue?raw";
 
 describe("MarkdownContent", () => {
   it("owns the shared safe Markdown rendering path", () => {
@@ -12,14 +11,6 @@ describe("MarkdownContent", () => {
     expect(source).toContain('v-html="html"');
     expect(source).toContain("annotateHeadings?: boolean");
     expect(source).toContain("annotateHeadings: false");
-  });
-
-  it("is also reused by conversation messages", () => {
-    expect(messageSource).toContain(
-      'import MarkdownContent from "./MarkdownContent.vue"'
-    );
-    expect(messageSource).toContain('class="message-markdown"');
-    expect(messageSource).not.toContain("annotate-headings");
   });
 
   it("does not mount a Markdown preview in the long-form editor", () => {

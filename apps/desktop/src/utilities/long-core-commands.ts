@@ -32,6 +32,24 @@ export async function handleLongCoreCommand(
 ): Promise<CommandResult | undefined> {
   const imageResult = await handleLongChapterImageCoreCommand(service, command);
   if (imageResult) return imageResult;
+  if (command.type === "long.readChapterAudio")
+    return {
+      status: "accepted",
+      requestId: command.id,
+      payload: await service.readChapterAudio(command.payload)
+    };
+  if (command.type === "long.replaceChapterAudio")
+    return {
+      status: "accepted",
+      requestId: command.id,
+      payload: await service.replaceChapterAudio(command.payload)
+    };
+  if (command.type === "long.deleteChapterAudio")
+    return {
+      status: "accepted",
+      requestId: command.id,
+      payload: await service.deleteChapterAudio(command.payload)
+    };
   const videoResult = await handleLongChapterVideoCoreCommand(service, command);
   if (videoResult) return videoResult;
   const characterResult = await handleLongCharacterProfileCoreCommand(

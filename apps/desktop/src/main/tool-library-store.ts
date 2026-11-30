@@ -25,6 +25,8 @@ import {
 import type { WorkspaceDirectoryStore } from "./workspace-directory-store";
 import type { ToolGuidanceFile } from "./tool-library-guidance";
 
+import { upgradeVoiceDesignTool } from "./upgrade-voice-design-tool";
+
 export class ToolLibraryStore {
   private queue: Promise<unknown> = Promise.resolve();
   constructor(
@@ -110,6 +112,7 @@ export class ToolLibraryStore {
     await this.installAddedDefault(root, "video");
     await this.installAddedDefault(root, "video-first-last-frame");
     await this.mergeCreationTools(root);
+    await upgradeVoiceDesignTool(root, this.defaultsDirectory);
     return root;
   }
 

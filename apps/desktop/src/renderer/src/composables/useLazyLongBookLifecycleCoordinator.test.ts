@@ -61,7 +61,6 @@ function createContext(): LongBookLifecycleCoordinatorOptions {
     },
     session: {
       activateOpenedBook: vi.fn(),
-      loadAgentSettings: vi.fn(),
       saveActiveEditorChanges: vi.fn(async () => true),
       saveActiveEditorBeforeLeaving: vi.fn(async () => true),
       openBook: vi.fn(async () => undefined),
@@ -70,13 +69,6 @@ function createContext(): LongBookLifecycleCoordinatorOptions {
       invalidateWorkspaceRefresh: vi.fn(),
       selectWorkspaceFile: vi.fn(async () => true)
     },
-    workflow: {
-      stopBookAgentRuns: vi.fn(async () => undefined),
-      quarantineBook: vi.fn(),
-      reactivateBook: vi.fn(),
-      disposeBookProposalState: vi.fn()
-    },
-    conversations: { disposeBookConversations: vi.fn() },
     catalog: {
       loadBookList: vi.fn(async () => undefined),
       refreshWorkspaceDirectory: vi.fn(async () => undefined)

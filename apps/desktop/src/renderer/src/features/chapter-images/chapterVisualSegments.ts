@@ -1,5 +1,5 @@
 export interface ChapterVisualSegment {
-  kind: "text" | "image" | "video";
+  kind: "text" | "image" | "video" | "audio";
   start: number;
   end: number;
   source: string;
@@ -27,12 +27,13 @@ export function splitChapterVisualSegments(
 ): ChapterVisualSegment[] {
   const segments: ChapterVisualSegment[] = [];
   const expression =
-    /!video\[\]\((videos\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm))\)|!\[([^\]\n]*)\]\(([^)\n]+)\)/gi;
+    /!video\[\]\((videos\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm))\)|!audio\[\]\((audio\/[A-Za-z0-9][A-Za-z0-9._-]*\.mp3)\)|!\[([^\]\n]*)\]\(([^)\n]+)\)/gi;
   let cursor = 0;
   for (const match of content.matchAll(expression)) {
     const start = match.index;
     const videoSource = match[1];
-    const source = videoSource ?? match[3] ?? "";
+    const audioSource = match[2];
+    const source = audioSource ?? videoSource ?? match[4] ?? "";
     const url = resolveImageUrl(source);
     if (!url) continue;
     segments.push({
@@ -43,13 +44,13 @@ export function splitChapterVisualSegments(
     });
     const end = start + match[0].length;
     segments.push({
-      kind: videoSource ? "video" : "image",
+      kind: audioSource ? "audio" : videoSource ? "video" : "image",
       start,
       end,
       source: match[0],
       url,
       imageSource: source,
-      alt: match[2] ?? ""
+      alt: match[3] ?? ""
     });
     cursor = end;
   }

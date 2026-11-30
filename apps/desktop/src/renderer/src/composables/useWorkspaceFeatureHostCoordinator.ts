@@ -79,16 +79,6 @@ export function useWorkspaceFeatureHostCoordinator(
     return saved && navigationIsCurrent(generation);
   }
 
-  function newConversation(): void {
-    beginNavigation();
-    if (!active) return;
-    if (options.view.activeLongBookId.value !== null) {
-      options.actions.newLongConversation();
-      return;
-    }
-    options.actions.newLibraryConversation();
-  }
-
   function showConversation(): void {
     beginNavigation();
     if (active) options.view.workspaceMain.value = "conversation";
@@ -321,7 +311,6 @@ export function useWorkspaceFeatureHostCoordinator(
     activeFeature,
     workspaceFeatureModule,
     showConversation,
-    newConversation,
     openWorkspaceDialog,
     openSettings,
     openAgentTeams,

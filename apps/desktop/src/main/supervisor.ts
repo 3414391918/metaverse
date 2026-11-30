@@ -373,7 +373,7 @@ class UtilityWorker {
   }
 }
 
-/** Main supervises exactly one utility worker: the Core conversation runtime. */
+/** Main supervises exactly one utility worker: the Core workspace runtime. */
 export class UtilitySupervisor {
   private readonly core: UtilityWorker;
   private restartTimer: NodeJS.Timeout | undefined;

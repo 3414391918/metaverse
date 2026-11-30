@@ -51,8 +51,7 @@ export function captureTextMenuTarget(event: MouseEvent) {
     hasSelection: input
       ? start != null && end != null && end > start
       : Boolean(selectedText),
-    hasText: Boolean(value),
-    canInsertReference: false
+    hasText: Boolean(value)
   };
   return {
     target,
