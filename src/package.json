@@ -1,0 +1,73 @@
+{
+  "name": "@deepwrite/desktop",
+  "version": "1.5.6",
+  "description": "DeepWrite local desktop writing client",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev/run-desktop-dev.mjs",
+    "electron:ensure": "node scripts/dev/ensure-electron-runtime.mjs",
+    "build": "node scripts/build/build-harness.mjs && electron-vite build && node scripts/checks/check-renderer-build.mjs",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p packages/contracts/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json",
+    "lint": "pnpm lint:eslint && pnpm lint:boundary",
+    "lint:eslint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "lint:boundary": "node scripts/checks/check-renderer-boundary.mjs",
+    "format": "prettier .. --ignore-path ../.prettierignore --write",
+    "format:check": "prettier .. --ignore-path ../.prettierignore --check",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke/electron-smoke.mjs",
+    "smoke:shutdown": "node scripts/smoke/electron-shutdown-smoke.mjs",
+    "smoke:renderer": "node scripts/checks/check-renderer-build.mjs",
+    "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "pack:test": "node scripts/packaging/run-test-package.mjs all",
+    "pack:test:win": "node scripts/packaging/run-test-package.mjs win x64",
+    "pack:test:linux": "node scripts/packaging/run-test-package.mjs linux x64",
+    "pack:test:mac:arm64": "node scripts/packaging/run-test-package.mjs mac arm64",
+    "pack:test:mac:x64": "node scripts/packaging/run-test-package.mjs mac x64",
+    "pack:test:mac": "node scripts/packaging/run-test-package.mjs mac all",
+    "predev": "node scripts/build/build-harness.mjs && node scripts/dev/ensure-electron-runtime.mjs",
+    "prepreview": "node scripts/dev/ensure-electron-runtime.mjs",
+    "preview": "electron-vite preview",
+    "presmoke": "node scripts/dev/ensure-electron-runtime.mjs"
+  },
+  "dependencies": {
+    "sharp": "catalog:"
+  },
+  "devDependencies": {
+    "@deepwrite/contracts": "workspace:*",
+    "@deepwrite/shared": "workspace:*",
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/tsconfig": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "electron-updater": "catalog:",
+    "electron-vite": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-vue": "catalog:",
+    "globals": "catalog:",
+    "naive-ui": "catalog:",
+    "pdfjs-dist": "catalog:",
+    "pinia": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue": "catalog:",
+    "vue-tsc": "catalog:"
+  },
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas-darwin-arm64": "1.0.2",
+    "@rolldown/binding-darwin-arm64": "1.1.5"
+  }
+}

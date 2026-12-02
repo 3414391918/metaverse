@@ -1,0 +1,17 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "paths": {
+      "@deepwrite/contracts": ["./packages/contracts/renderer.ts"],
+      "@deepwrite/contracts/system": ["./packages/contracts/system.ts"],
+      "@deepwrite/shared": ["./packages/shared/index.ts"]
+    },
+    "types": ["vite/client"]
+  },
+  "include": ["renderer/**/*.ts", "renderer/**/*.vue", "renderer/**/*.d.ts"]
+}

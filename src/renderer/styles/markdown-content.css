@@ -1,0 +1,149 @@
+/* Conversation */
+
+.markdown-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content p {
+  margin: 0 0 14px;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin: 22px 0 10px;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.markdown-content h1 {
+  font-size: 1.42857rem;
+}
+
+.markdown-content h2 {
+  font-size: 1.28571rem;
+}
+
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  font-size: 1.07143rem;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+}
+
+.markdown-content li {
+  margin: 5px 0;
+  padding-left: 2px;
+}
+
+.markdown-content code {
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-family: var(--code-font);
+  font-size: var(--code-font-size);
+}
+
+.markdown-content pre {
+  overflow: auto;
+  margin: 12px 0 16px;
+  padding: 14px 15px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  line-height: 1.55;
+}
+
+.markdown-content pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.markdown-content blockquote {
+  margin: 12px 0 16px;
+  padding-left: 14px;
+  border-left: 3px solid var(--theme-line);
+  color: var(--text-secondary);
+}
+
+.markdown-content .markdown-table-wrap {
+  max-width: 100%;
+  margin: 12px 0 16px;
+  overflow-x: auto;
+  border: 1px solid var(--theme-line-soft, #e2e2de);
+  border-radius: 10px;
+}
+
+.markdown-content table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  font-size: 0.928571rem;
+  line-height: 1.55;
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 9px 12px;
+  border-right: 1px solid var(--theme-line-soft, #e2e2de);
+  border-bottom: 1px solid var(--theme-line-soft, #e2e2de);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-content th {
+  background: var(--surface-muted, #f4f4f2);
+  color: var(--text-primary, #1f2124);
+  font-weight: 600;
+}
+
+.markdown-content tr:last-child td {
+  border-bottom: 0;
+}
+
+.markdown-content :is(th, td):last-child {
+  border-right: 0;
+}
+
+.markdown-content :is(th, td).align-center {
+  text-align: center;
+}
+
+.markdown-content :is(th, td).align-right {
+  text-align: right;
+}
+
+.markdown-content hr {
+  height: 1px;
+  margin: 20px 0;
+  border: 0;
+  background: var(--theme-line-soft, #e2e2de);
+}
+
+.markdown-content a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.markdown-content a:hover {
+  text-decoration: underline;
+}

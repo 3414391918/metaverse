@@ -27,8 +27,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run apps/desktop/src/main/resource-manager.test.ts apps/desktop/src/main/workspace-directory-store.test.ts
+          cache-dependency-path: src/pnpm-lock.yaml
+      - run: pnpm --dir src install --frozen-lockfile
+      - run: pnpm test main/resource-manager.test.ts main/workspace-directory-store.test.ts
 
   verify:
     name: Format, lint, test, and build
@@ -49,9 +50,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: src/pnpm-lock.yaml
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm --dir src install --frozen-lockfile
 
       - name: Verify repository
         run: pnpm verify

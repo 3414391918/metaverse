@@ -1,0 +1,14 @@
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -898,8 +898,10 @@
+ 	*/
+ 	async summarize(input, agent, signal) {
+ 		const target = conversationTarget(agent);
+ 		const config = target === void 0 ? this.config : resolveTargetPolicy(this.config, target);
+-		return summarizeWithLlm(this.ctx, config, input, agent, signal);
++		const selection = this.ctx.get("agentDefaultModel")?.currentCompactionSelection();
++		const policy = selection ? { ...config, ...selection } : config;
++		return summarizeWithLlm(this.ctx, policy, input, agent, signal);
+ 	}
+ 	/**
+ 	* Compact for replayed step-boundary pressure or one provider-confirmed context

@@ -1,0 +1,37 @@
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -21,7 +21,9 @@
+ 	static Config = z.object({
+ 		provider: z.string().required().volatile(),
+ 		model: z.string().required().volatile(),
+-		reasoningEffort: z.string().volatile()
++		reasoningEffort: z.string().volatile(),
++		summarizationProvider: z.string().volatile(),
++		summarizationModel: z.string().volatile()
+ 	});
+ 	constructor(ownerContext, config) {
+ 		super(ownerContext, "agentDefaultModel");
+@@ -43,6 +45,11 @@
+ 			...reasoningEffort === void 0 ? {} : { reasoningEffort }
+ 		});
+ 	}
++	currentCompactionSelection() {
++		const summarizationProvider = this.config.summarizationProvider.get();
++		const summarizationModel = this.config.summarizationModel.get();
++		return summarizationProvider && summarizationModel ? { summarizationProvider, summarizationModel } : undefined;
++	}
+ 	/**
+ 	* Save the complete default model selection. A deployment without a configuration
+ 	* editor keeps its composition entry. Saves commit in submission order; a failed
+@@ -60,7 +67,10 @@
+ 			model: next.model,
+ 			...next.reasoningEffort === void 0 ? {} : { reasoningEffort: String(next.reasoningEffort) }
+ 		};
+-		const saved = this.saves.then(() => editor.edit(entry, () => config));
++		const saved = this.saves.then(() => editor.edit(entry, (current) => {
++			const { reasoningEffort: _previousEffort, ...rest } = current;
++			return { ...rest, ...config };
++		}));
+ 		this.saves = saved.catch(() => {});
+ 		await saved;
+ 	}

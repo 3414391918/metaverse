@@ -1,0 +1,99 @@
+import { join } from "node:path";
+import { WorkspaceDirectorySettingsSchema } from "@deepwrite/contracts";
+import type { WorkspaceDirectoryStore } from "../workspace-directory-store";
+
+export function workspaceResourceParent(
+  workspaceDirectory: string,
+  domain: "book" | "material" | "skill"
+): string {
+  return join(
+    workspaceDirectory,
+    domain === "book" ? "books" : domain === "material" ? "materials" : "skills"
+  );
+}
+
+export function workspaceGroupParent(
+  workspaceDirectory: string,
+  domain: "material" | "skill"
+): string {
+  return join(
+    workspaceDirectory,
+    domain === "material" ? "material-groups" : "skill-groups"
+  );
+}
+
+export async function chooseWorkspaceDirectory(options: {
+  requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;
+  getDocumentsPath: () => string;
+  dialog: Pick<Electron.Dialog, "showOpenDialog">;
+}): Promise<ReturnType<typeof WorkspaceDirectorySettingsSchema.parse> | null> {
+  const current = await options.requireWorkspaceDirectoryStore().list();
+  const selection = await options.dialog.showOpenDialog({
+    title: "选择元宇宙工作目录",
+    defaultPath: current.path ?? options.getDocumentsPath(),
+    properties: ["openDirectory", "createDirectory"]
+  });
+  const selectedDirectory = selection.filePaths[0];
+  if (selection.canceled || !selectedDirectory) {
+    return null;
+  }
+  return WorkspaceDirectorySettingsSchema.parse(
+    await options.requireWorkspaceDirectoryStore().save(selectedDirectory)
+  );
+}
+
+export async function requireSelectedWorkspaceDirectory(options: {
+  requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;
+  chooseWorkspaceDirectory: () => Promise<ReturnType<
+    typeof WorkspaceDirectorySettingsSchema.parse
+  > | null>;
+}): Promise<string | null> {
+  const current = await options.requireWorkspaceDirectoryStore().list();
+  if (current.path) {
+    return current.path;
+  }
+  return (await options.chooseWorkspaceDirectory())?.path ?? null;
+}
+
+async function pickDirectory(
+  options: {
+    requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;
+    getDocumentsPath: () => string;
+    dialog: Pick<Electron.Dialog, "showOpenDialog">;
+  },
+  title: string,
+  defaultToCurrentPath: boolean
+): Promise<string | null> {
+  const current = await options.requireWorkspaceDirectoryStore().list();
+  const selection = await options.dialog.showOpenDialog({
+    title,
+    defaultPath: defaultToCurrentPath
+      ? (current.path ?? options.getDocumentsPath())
+      : options.getDocumentsPath(),
+    properties: ["openDirectory", "createDirectory"]
+  });
+  const selectedDirectory = selection.filePaths[0];
+  if (selection.canceled || !selectedDirectory) {
+    return null;
+  }
+  return selectedDirectory;
+}
+
+/** Picks a directory and registers it in the managed list without switching. */
+export async function addWorkspaceDirectory(options: {
+  requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;
+  getDocumentsPath: () => string;
+  dialog: Pick<Electron.Dialog, "showOpenDialog">;
+}): Promise<ReturnType<typeof WorkspaceDirectorySettingsSchema.parse> | null> {
+  const selected = await pickDirectory(
+    options,
+    "选择要登记的元宇宙工作目录",
+    false
+  );
+  if (!selected) {
+    return null;
+  }
+  return WorkspaceDirectorySettingsSchema.parse(
+    await options.requireWorkspaceDirectoryStore().add(selected)
+  );
+}

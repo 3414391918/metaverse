@@ -14,7 +14,7 @@ coverage/
 .env.*
 !.env.example
 # Local-only public-data endpoint tests may contain private deployment details.
-/apps/desktop/src/main/deepwrite-public-data-config.test.ts
+/src/main/deepwrite-public-data-config.test.ts
 .DS_Store
 .idea/
 .vscode/

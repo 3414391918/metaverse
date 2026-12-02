@@ -1,0 +1,1727 @@
+diff --git a/lib/client.js b/lib/client.js
+index 5cca45b..9cd5b6c 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -81,10 +81,9 @@ window.__ModuleLoader__.load({
+ 		* @param ctx - plugin context with the shortcut, locale, and model services.
+ 		* @param navigation - session creation and forking from the pointer controls' navigation service.
+ 		* @param controls - browser-owned opening requests.
+-		* @param archiveSession - shared archive action, including running-work confirmation and notices.
+ 		* @param reportForkFailure - publish a classified failure through the frame-wide notice channel.
+ 		*/
+-		function installWorkspaceShortcuts(ctx, navigation, controls, archiveSession, reportForkFailure) {
++		function installWorkspaceShortcuts(ctx, navigation, controls, reportForkFailure) {
+ 			const t = ctx.locale.bind("workspace");
+ 			const current = () => Object.values(ctx.sessions.list.getSnapshot().byId).find((row) => (row.retainedBy.mainView ?? 0) > 0);
+ 			const addReason = () => ctx.slots.entries("sidebar.workspaces.directoryFlow").length === 0 ? t("shortcut.noPicker") : controls.state.getSnapshot().directoryBusy ? t("shortcut.directoryBusy") : null;
+@@ -173,18 +172,6 @@ window.__ModuleLoader__.load({
+ 					}
+ 				};
+ 			});
+-			register("session.archive", () => t("menu.archiveSession"), ["archive session"], "KeyA", ["primary", "shift"], ["primary", "alt"], () => {
+-				const target = current();
+-				return target === void 0 ? {
+-					status: "blocked",
+-					reason: t("shortcut.noSession")
+-				} : {
+-					status: "handled",
+-					run: () => {
+-						archiveSession(target.id);
+-					}
+-				};
+-			});
+ 		}
+ 		//#endregion
+ 		//#region ../../util/values/src/partial-json.ts
+@@ -896,15 +883,7 @@ window.__ModuleLoader__.load({
+ 				return a.id < b.id ? -1 : 1;
+ 			}).map((member) => member.id);
+ 		}
+-		/**
+-		* Reconcile a browser-local manual order with current account membership.
+-		* New ordinary forks precede their sources without changing saved entries' relative order.
+-		* @param memberIds - authoritative account membership.
+-		* @param savedOrder - previously saved browser-local order.
+-		* @param summaries - current Session metadata; unknown new members wait for their summaries.
+-		* @param rowState - global pin and archive membership; only account members can supplement the order.
+-		* @returns saved relative positions plus missing members ordered by pin, fork source, recency, and archive status.
+-		*/
++
+ 		function reconcileManualOrder(memberIds, savedOrder, summaries, rowState) {
+ 			const members = new Map(memberIds.map((id) => [id, id]));
+ 			const included = /* @__PURE__ */ new Set();
+@@ -915,23 +894,18 @@ window.__ModuleLoader__.load({
+ 				ordered.push(id);
+ 				included.add(key);
+ 			}
+-			const archived = new Set(rowState?.archivedSessionIds);
+ 			const pins = [];
+ 			for (const sessionId of rowState?.pinnedSessionIds ?? []) {
+ 				const id = members.get(sessionId);
+-				if (id === void 0 || included.has(id) || archived.has(id) || summaries[id] === void 0) continue;
++				if (id === void 0 || included.has(id) || summaries[id] === void 0) continue;
+ 				pins.push(id);
+ 				included.add(id);
+ 			}
+-			const ordinary = [];
+-			const archives = [];
+-			for (const id of orderByRecency([...members.values()].filter((id) => !included.has(id)), summaries)) if (archived.has(id)) archives.push(id);
+-			else ordinary.push(id);
++			const ordinary = orderByRecency([...members.values()].filter((id) => !included.has(id)), summaries);
+ 			const result = [
+ 				...pins,
+ 				...ordered,
+ 				...ordinary,
+-				...archives
+ 			];
+ 			const pending = new Set(ordinary);
+ 			const placeFork = (id) => {
+@@ -956,32 +930,23 @@ window.__ModuleLoader__.load({
+ 			return [currentBlank, ...order.filter((id) => id !== currentBlank)];
+ 		}
+ 		/**
+-		* Ordinary sessions are visible; among blank sessions, only the current one
+-		* is visible. Subagent children use their parent header catalog; archived
+-		* sessions follow the archived filter, while their accounting slots remain
+-		* either way so unarchiving restores position.
++		* Only the selected blank session is visible alongside ordinary sessions.
+ 		*/
+-		function sessionVisible(session, current, archived, archivedFilter) {
++		function sessionVisible(session, current) {
+ 			if (session.origin === "subagent") return false;
+ 			if (session.blank && session.id !== current) return false;
+-			switch (archivedFilter) {
+-				case "default": return !archived.has(session.id);
+-				case "show": return true;
+-				case "only": return archived.has(session.id);
+-				/* v8 ignore next 2 -- closed-union backstop; only reached if the filter is forged */
+-				default: return assertNever$1(archivedFilter);
+-			}
++			return true;
+ 		}
+ 		/**
+ 		* Keep the visible New Session placeholder first, then partition pinned and
+ 		* ordinary rows without changing either partition's caller order.
+ 		*/
+-		function sectionMembers(members, pinned, archived) {
++		function sectionMembers(members, pinned) {
+ 			const placeholders = [];
+ 			const leading = [];
+ 			const rest = [];
+ 			for (const member of members) if (member.blank) placeholders.push(member);
+-			else if (!archived.has(member.id) && pinned.has(member.id)) leading.push(member);
++			else if (pinned.has(member.id)) leading.push(member);
+ 			else rest.push(member);
+ 			return [
+ 				...placeholders,
+@@ -1024,7 +989,7 @@ window.__ModuleLoader__.load({
+ 		* Workspace trail in the browser-local Ungrouped order, which falls back to
+ 		* recency before that order is initialized.
+ 		*/
+-		function groupByWorkspace(list, workspaces, archived, archivedFilter, ungroupedOrder) {
++		function groupByWorkspace(list, workspaces, ungroupedOrder) {
+ 			const current = mainSessionId(list);
+ 			const groups = [];
+ 			const accounted = /* @__PURE__ */ new Set();
+@@ -1034,13 +999,12 @@ window.__ModuleLoader__.load({
+ 					const summary = list.byId[id];
+ 					if (summary === void 0) continue;
+ 					accounted.add(id);
+-					if (!sessionVisible(summary, current, archived, archivedFilter)) continue;
++					if (!sessionVisible(summary, current)) continue;
+ 					members.push(summary);
+ 				}
+-				if (archivedFilter === "only" && members.length === 0) continue;
+ 				groups.push(buildGroup(workspace.workspaceId, workspace.workspaceId, workspace.path, Date.parse(workspace.createdAt), workspace.title, members));
+ 			}
+-			const stray = list.ids.map((id) => list.byId[id]).filter((s) => s !== void 0 && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter));
++			const stray = list.ids.map((id) => list.byId[id]).filter((s) => s !== void 0 && !accounted.has(s.id) && sessionVisible(s, current));
+ 			if (stray.length > 0) groups.push(buildGroup("", void 0, void 0, void 0, "", orderedUngrouped(stray, ungroupedOrder, list.byId)));
+ 			return groups;
+ 		}
+@@ -1056,7 +1020,7 @@ window.__ModuleLoader__.load({
+ 		function runningChildCount(list, parentId, statuses) {
+ 			return list.projectionsBySession[parentId]?.values.subagentCatalog?.reduce((count, child) => count + ((statuses.get(child.id)?.running ?? list.byId[child.id]?.running) === true ? 1 : 0), 0) ?? 0;
+ 		}
+-		function sessionNode(s, list, statuses, pinned, archived) {
++		function sessionNode(s, list, statuses, pinned) {
+ 			const status = statuses.get(s.id);
+ 			const pendingInteraction = visiblePendingKind(status?.pendingInteraction?.kind);
+ 			return {
+@@ -1066,36 +1030,19 @@ window.__ModuleLoader__.load({
+ 				running: status?.running ?? s.running,
+ 				runningSubagentCount: runningChildCount(list, s.id, statuses),
+ 				completed: status?.completionUnread === true,
+-				pinned: !archived.has(s.id) && pinned.has(s.id),
+-				archived: archived.has(s.id),
++				pinned: pinned.has(s.id),
+ 				updatedAt: s.updatedAt,
+ 				...pendingInteraction === void 0 ? {} : { pendingInteraction }
+ 			};
+ 		}
+-		/**
+-		* Derive the workspace browser groups with every session as a top-level row.
+-		*
+-		* Every group shows, except that the archived-only filter drops groups
+-		* without visible members; sessions populate under expanded groups with
+-		* pinned rows leading in the selected local order. Blank sessions are
+-		* excluded except for the selected provisional New Session row; archived
+-		* sessions keep their slots and appear per the archived filter. Content
+-		* search lives outside this derivation (see {@link deriveSearchResults}).
+-		* @param list - sessions list snapshot (`mainView` retention feeds containsCurrent).
+-		* @param workspaces - real Workspaces in Host group order with caller-projected Session order.
+-		* @param rowState - registry-global pin and archive sets plus the archived filter.
+-		* @param statuses - unified UI status by Session.
+-		* @param view - local expansion arrays.
+-		* @returns group sections in render order.
+-		*/
++
+ 		function deriveGroups(list, workspaces, rowState, statuses, view) {
+-			const archived = new Set(rowState.archivedSessionIds);
+ 			const pinned = new Set(rowState.pinnedSessionIds);
+ 			const expandedGroups = new Set(view.expandedGroups);
+ 			const current = mainSessionId(list);
+ 			const currentGroup = current === void 0 ? void 0 : owningGroupKey(workspaces, current);
+ 			const groups = [];
+-			for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder)) {
++			for (const g of groupByWorkspace(list, workspaces, view.ungroupedOrder)) {
+ 				const expanded = expandedGroups.has(g.key);
+ 				groups.push({
+ 					key: g.key,
+@@ -1106,51 +1053,32 @@ window.__ModuleLoader__.load({
+ 					sessionCount: g.sessions.length,
+ 					expanded,
+ 					containsCurrent: g.key === currentGroup,
+-					sessions: expanded ? sectionMembers(g.sessions, pinned, archived).map((session) => sessionNode(session, list, statuses, pinned, archived)) : []
++					sessions: expanded ? sectionMembers(g.sessions, pinned).map((session) => sessionNode(session, list, statuses, pinned)) : []
+ 				});
+ 			}
+ 			return groups;
+ 		}
+-		/**
+-		* Select complete flat-list membership, independently of archive visibility.
+-		* @param list - sessions list snapshot.
+-		* @returns known ordinary Session ids, including archives and only the current blank.
+-		*/
+-		function sessionMemberIds(list) {
+-			return visibleSessionIds(list, [], "show");
+-		}
++
+ 		/**
+ 		* Select visible flat-list members without deriving row presentation or ordering.
+ 		* @param list - sessions list snapshot.
+-		* @param archivedSessionIds - registry-global archive set.
+-		* @param archivedFilter - archived-row visibility choice.
+ 		* @returns known visible Session ids in list order, including ordinary forks and only the current blank.
+ 		*/
+-		function visibleSessionIds(list, archivedSessionIds, archivedFilter) {
+-			const archived = new Set(archivedSessionIds);
++		function sessionMemberIds(list) {
+ 			const current = mainSessionId(list);
+ 			return list.ids.filter((id) => {
+ 				const s = list.byId[id];
+-				return s !== void 0 && sessionVisible(s, current, archived, archivedFilter);
++				return s !== void 0 && sessionVisible(s, current);
+ 			});
+ 		}
+-		/**
+-		* Derive flat rows from the browser's complete ordered Session ids, with
+-		* pinned rows fronted ahead of the supplied order.
+-		* @param list - sessions list snapshot used to select the ids.
+-		* @param sessionIds - complete account members in the selected order, including hidden archives.
+-		* @param rowState - registry-global pin and archive sets plus the archived filter.
+-		* @param statuses - unified UI status by Session.
+-		* @returns flat rows in sectioned order with current status indicators.
+-		*/
++
+ 		function deriveFlat(list, sessionIds, rowState, statuses) {
+-			const archived = new Set(rowState.archivedSessionIds);
+ 			const pinned = new Set(rowState.pinnedSessionIds);
+ 			const current = mainSessionId(list);
+ 			return sectionMembers(sessionIds.flatMap((id) => {
+ 				const session = list.byId[id];
+-				return session !== void 0 && sessionVisible(session, current, archived, rowState.archivedFilter) ? [session] : [];
+-			}), pinned, archived).map((session) => sessionNode(session, list, statuses, pinned, archived));
++				return session !== void 0 && sessionVisible(session, current) ? [session] : [];
++			}), pinned).map((session) => sessionNode(session, list, statuses, pinned));
+ 		}
+ 		/**
+ 		* Merge immediate title/Workspace substring matches with ranked Host content
+@@ -1159,20 +1087,17 @@ window.__ModuleLoader__.load({
+ 		* @param list - session metadata authority.
+ 		* @param workspaces - Workspace membership and display labels.
+ 		* @param query - caller text; surrounding whitespace is ignored.
+-		* @param archivedSessionIds - registry-global archive set (members match per the archived filter).
+-		* @param archivedFilter - archived-row visibility choice; search follows it.
+ 		* @param statuses - unified UI status by Session.
+ 		* @param content - ranked Host content-search page.
+ 		* @param limit - protocol-owned maximum merged row count.
+ 		* @returns bounded deduplicated flat rows and a refine-query hint bit.
+ 		*/
+-		function deriveSearchResults(list, workspaces, query, archivedSessionIds, archivedFilter, statuses, content, limit) {
++		function deriveSearchResults(list, workspaces, query, statuses, content, limit) {
+ 			const q = query.trim().toLowerCase();
+ 			if (q === "") return {
+ 				items: [],
+ 				hasMore: false
+ 			};
+-			const archived = new Set(archivedSessionIds);
+ 			const current = mainSessionId(list);
+ 			const workspaceBySession = /* @__PURE__ */ new Map();
+ 			for (const workspace of workspaces) for (const sessionId of workspace.sessionIds) if (!workspaceBySession.has(sessionId)) workspaceBySession.set(sessionId, workspace.title);
+@@ -1182,7 +1107,7 @@ window.__ModuleLoader__.load({
+ 			const local = [];
+ 			for (const id of list.ids) {
+ 				const summary = list.byId[id];
+-				if (summary === void 0 || summary.blank || !sessionVisible(summary, current, archived, archivedFilter)) continue;
++				if (summary === void 0 || summary.blank || !sessionVisible(summary, current)) continue;
+ 				if (sessionTitle(summary).toLowerCase().includes(q) || labelOf(summary).toLowerCase().includes(q)) local.push(summary);
+ 			}
+ 			const localById = new Map(local.map((summary) => [summary.id, summary]));
+@@ -1197,7 +1122,7 @@ window.__ModuleLoader__.load({
+ 			for (const summary of orderedLocal) include(summary);
+ 			for (const item of content.items) {
+ 				const summary = list.byId[item.sessionId];
+-				if (summary !== void 0 && !summary.blank && sessionVisible(summary, current, archived, archivedFilter)) include(summary);
++				if (summary !== void 0 && !summary.blank && sessionVisible(summary, current)) include(summary);
+ 			}
+ 			return {
+ 				items: ordered.slice(0, limit).map((summary) => {
+@@ -1212,7 +1137,6 @@ window.__ModuleLoader__.load({
+ 						runningSubagentCount: runningChildCount(list, summary.id, statuses),
+ 						...pendingInteraction === void 0 ? {} : { pendingInteraction },
+ 						completed: status?.completionUnread === true,
+-						archived: archived.has(summary.id),
+ 						...match === void 0 ? {} : { snippet: match.snippet }
+ 					};
+ 				}),
+@@ -1269,7 +1193,6 @@ window.__ModuleLoader__.load({
+ 					orderBy: "updated",
+ 					groupExpansion: {},
+ 					sessionOrderByAccount: {},
+-					archivedFilter: "default"
+ 				}),
+ 				persist: "dsh.workspace.view.v5",
+ 				actions: {
+@@ -1307,21 +1230,12 @@ window.__ModuleLoader__.load({
+ 							return [key, selected.has(key) ? [sessionId, ...order.filter((id) => id !== sessionId)] : order];
+ 						}));
+ 					},
+-					setArchivedFilter: (d, filter) => {
+-						d.archivedFilter = filter;
+-					}
+ 				}
+ 			});
+ 		}
+ 		//#endregion
+ 		//#region lib/types/client/pin-order.js
+-		/**
+-		* Every account's complete membership: each Workspace, Ungrouped, and the flat list.
+-		* @param workspaces - current Host Workspaces.
+-		* @param list - current Session list snapshot.
+-		* @param rowState - registry-global pin and archive sets.
+-		* @returns the order source for one pin write.
+-		*/
++
+ 		function pinOrderSource(workspaces, list, rowState) {
+ 			const accounted = new Set(workspaces.flatMap((workspace) => workspace.sessionIds));
+ 			return {
+@@ -1345,7 +1259,7 @@ window.__ModuleLoader__.load({
+ 		}
+ 		//#endregion
+ 		//#region lib/types/client/navigation.js
+-		/** Workspace archive and directory UI capability. */
++
+ 		/** Structured directory failure exposed to directory UI consumers. */
+ 		var DirectoryBrowseError = class extends Error {
+ 			rpcError;
+@@ -1356,7 +1270,7 @@ window.__ModuleLoader__.load({
+ 				this.rpcError = rpcError;
+ 			}
+ 		};
+-		/** Implements Workspace archive and directory UI operations. */
++
+ 		var UiWorkspaceService = class extends _deepseek_ai_cordis.Service {
+ 			directoryPicker;
+ 			workspaces;
+@@ -1416,11 +1330,10 @@ window.__ModuleLoader__.load({
+ 				return attempt;
+ 			}
+ 			createInWorkspace(workspace, options) {
+-				const archived = this.workspaces.list.getSnapshot().archivedSessionIds;
+ 				const sessions = this.sessions.list.getSnapshot();
+ 				const blank = sessions.ids.find((id) => {
+ 					const summary = sessions.byId[id];
+-					return summary !== void 0 && summary.blank && summary.cwd === workspace.path && workspace.sessionIds.includes(id) && !archived.includes(id);
++					return summary !== void 0 && summary.blank && summary.cwd === workspace.path && workspace.sessionIds.includes(id);
+ 				});
+ 				return this.createNamed({
+ 					workspaceId: workspace.workspaceId,
+@@ -1441,32 +1354,6 @@ window.__ModuleLoader__.load({
+ 				});
+ 				return sessionId;
+ 			}
+-			/**
+-			* Reopen a saved blank Session under the preset its log recorded, or under
+-			* the Host default once that preset no longer activates. Listed values are
+-			* cached hints that can lag the log after an unclean Host exit, so the
+-			* Session's projections are reloaded before the preset is read; a Session
+-			* that still awaits a format migration reloads only those cached hints.
+-			*/
+-			async restoreBlank(workspaceId, sessionId) {
+-				await this.sessions.refreshProjections(sessionId);
+-				const recorded = this.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset;
+-				const request = {
+-					workspaceId,
+-					sessionId
+-				};
+-				if (typeof recorded !== "string") return this.createNamed(request);
+-				try {
+-					return await this.createNamed({
+-						...request,
+-						agentPreset: recorded
+-					});
+-				} catch (error) {
+-					const code = sessionCreateErrorOf(error)?.rpcError.code;
+-					if (code !== "agent-preset/not-found" && code !== "agent-preset/invalid") throw error;
+-					return this.createNamed(request);
+-				}
+-			}
+ 			openSession(target) {
+ 				this.replaceMain(target, this.lifetime.signal, "reveal");
+ 			}
+@@ -1505,7 +1392,8 @@ window.__ModuleLoader__.load({
+ 				const current = this.mainReference?.sessionId;
+ 				const currentWorkspaceId = current === void 0 ? void 0 : workspace.items.find((item) => item.sessionIds.includes(current))?.workspaceId;
+ 				const recent = workspace.phase === "ready" && sessions.phase === "ready" ? recentWorkspace(workspace.items, sessions.byId) : void 0;
+-				const target = workspaceId ?? currentWorkspaceId ?? recent;
++				const path = this.ctx.layout.workspacePath;
++				const target = workspaceId ?? (path ? workspace.items.find((item) => item.path === path)?.workspaceId : currentWorkspaceId ?? recent);
+ 				if (target === void 0) {
+ 					if (initializeDraft) {
+ 						this.notify({
+@@ -1538,19 +1426,14 @@ window.__ModuleLoader__.load({
+ 				});
+ 				throw new Error(message);
+ 			}
+-			async archiveSession(sessionId, options = {}) {
+-				await this.workspaces.archiveSession(sessionId, options);
+-				if (this.mainReference?.sessionId === sessionId) this.clearMain();
+-			}
+-			async unarchiveSession(sessionId) {
+-				await this.workspaces.unarchiveSession(sessionId);
++			releaseDeletedSession(sessionId) {
++				if (this.mainReference?.sessionId === sessionId || this.selection.getSnapshot().subagentAddress?.parentSessionId === sessionId) this.clearMain();
+ 			}
+ 			async pinSession(sessionId) {
+ 				await this.workspaces.pinSession(sessionId);
+-				const { items, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot();
++				const { items, pinnedSessionIds } = this.workspaces.list.getSnapshot();
+ 				this.view.pinSessionOrder(sessionId, pinOrderAccounts(items, sessionId), pinOrderSource(items, this.sessions.list.getSnapshot(), {
+ 					pinnedSessionIds,
+-					archivedSessionIds
+ 				}));
+ 			}
+ 			async unpinSession(sessionId) {
+@@ -1572,26 +1455,23 @@ window.__ModuleLoader__.load({
+ 				return result.value;
+ 			}
+ 			watchNavigation() {
+-				let initial = "waiting";
++				if (this.ctx.layout.restoreSession === false) return () => {};
++				let restored = false;
+ 				const reconcile = () => {
+ 					if (this.lifetime.signal.aborted) return;
+-					if (this.clearArchivedCurrent()) return;
+-					if (initial !== "waiting") return;
++					if (restored) return;
+ 					const workspace = this.workspaces.list.getSnapshot();
+ 					const sessions = this.sessions.list.getSnapshot();
+ 					if (workspace.phase !== "ready" || sessions.phase !== "ready") return;
+-					if (this.mainReference !== void 0) {
+-						initial = "done";
+-						return;
+-					}
+-					initial = "connecting";
+-					this.restoreSelection(workspace, sessions).then(() => {
+-						initial = "done";
+-					}, (reason) => {
+-						if (this.lifetime.signal.aborted) return;
+-						initial = "waiting";
++					// Retaining the session publishes a list change synchronously.
++					restored = true;
++					if (this.mainReference !== void 0) return;
++					try {
++						this.restoreSelection(workspace, sessions);
++					} catch (reason) {
++						restored = false;
+ 						console.warn("initial Session restoration failed:", reason);
+-					});
++					}
+ 				};
+ 				const disposeWorkspaces = this.workspaces.list.subscribe(reconcile);
+ 				const disposeSessions = this.sessions.list.subscribe(reconcile);
+@@ -1602,44 +1482,25 @@ window.__ModuleLoader__.load({
+ 					disposeWorkspaces();
+ 				};
+ 			}
+-			async restoreSelection(workspaces, sessions) {
++			restoreSelection(workspaces, sessions) {
++				const path = this.ctx.layout.workspacePath;
++				const workspace = workspaces.items.find((item) => item.path === path);
++				const ids = path ? workspace?.sessionIds ?? [] : sessions.ids;
++				const member = (id) => ids.includes(id) && sessions.byId[id] !== void 0;
+ 				const saved = this.selection.getSnapshot();
+-				if (saved.subagentAddress !== void 0) {
+-					this.replaceMain(saved.subagentAddress, this.lifetime.signal, "preserve");
++				const child = saved.subagentAddress;
++				if (child !== void 0 && member(child.parentSessionId) && sessions.byId[child.childSessionId]?.parentId === child.parentSessionId) {
++					this.replaceMain(child, this.lifetime.signal, "preserve");
+ 					return;
+ 				}
+-				const summary = saved.sessionId === void 0 ? void 0 : sessions.byId[saved.sessionId];
+-				const workspace = summary === void 0 ? void 0 : workspaces.items.find((item) => item.sessionIds.includes(summary.id));
+-				if (summary !== void 0 && (!summary.blank || workspace === void 0)) {
+-					this.replaceMain(summary.id, this.lifetime.signal, "preserve");
++				const selected = saved.sessionId;
++				if (selected !== void 0 && member(selected) && sessions.byId[selected].origin !== "subagent") {
++					this.replaceMain(selected, this.lifetime.signal, "preserve");
+ 					return;
+ 				}
+-				const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal]);
+-				let sessionId;
+-				if (summary !== void 0 && workspace !== void 0 && summary.cwd === workspace.path && !workspaces.archivedSessionIds.includes(summary.id)) sessionId = await this.restoreBlank(workspace.workspaceId, summary.id);
+-				let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId);
+-				if (target === void 0 && workspaces.items.length === 0 && sessions.ids.length === 0) {
+-					const prepared = await this.initializeDefaultWorkspace(navigation);
+-					if (navigation.aborted) return;
+-					target = prepared?.workspaceId;
+-				}
+-				if (sessionId === void 0 && target !== void 0) sessionId = await this.connectWorkspace(target);
+-				if (sessionId !== void 0 && !navigation.aborted) this.replaceMain(sessionId, navigation, "preserve");
+-			}
+-			async initializeDefaultWorkspace(signal) {
+-				try {
+-					return await this.workspaces.initializeDefault(signal);
+-				} catch (_error) {
+-					if (!signal.aborted) this.notify({ kind: "defaultWorkspaceFailed" });
+-					return;
+-				}
+-			}
+-			/** @returns true when an archived current selection was cleared. */
+-			clearArchivedCurrent() {
+-				const current = this.mainReference?.sessionId;
+-				if (current === void 0 || !this.workspaces.list.getSnapshot().archivedSessionIds.includes(current)) return false;
+-				this.clearMain();
+-				return true;
++				const recent = orderByRecency(ids, sessions.byId).filter((id) => sessions.byId[id].origin !== "subagent");
++				const target = recent.find((id) => !sessions.byId[id].blank) ?? recent[0];
++				if (target !== void 0) this.replaceMain(target, this.lifetime.signal, "preserve");
+ 			}
+ 			clearMain() {
+ 				const previous = this.mainReference;
+@@ -1748,7 +1609,7 @@ window.__ModuleLoader__.load({
+ 			document.head.appendChild(tag);
+ 		}
+ 		var Rows_module_css_default = {
+-			"archived": "YDXeBa_archived",
++
+ 			"arrow": "YDXeBa_arrow",
+ 			"arrowOpen": "YDXeBa_arrowOpen",
+ 			"chevron": "YDXeBa_chevron",
+@@ -1757,7 +1618,7 @@ window.__ModuleLoader__.load({
+ 			"dropBefore": "YDXeBa_dropBefore",
+ 			"folder": "YDXeBa_folder",
+ 			"folderActive": "YDXeBa_folderActive",
+-			"hoverArchived": "YDXeBa_hoverArchived",
++
+ 			"hoverContent": "YDXeBa_hoverContent",
+ 			"hoverPath": "YDXeBa_hoverPath",
+ 			"hoverStatus": "YDXeBa_hoverStatus",
+@@ -2122,24 +1983,13 @@ window.__ModuleLoader__.load({
+ 				children: status.label
+ 			}, status.label))] });
+ 		}
+-		/** Non-interactive pinned-row marker; the enclosing row remains the only action. */
+-		function PinnedIndicator({ t }) {
+-			const label = t("row.pinned");
+-			return (0, react_jsx_runtime.jsx)("span", {
+-				className: Rows_module_css_default.pinIndicator,
+-				role: "img",
+-				"aria-label": label,
+-				title: label,
+-				children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 })
+-			});
+-		}
+ 		/**
+ 		* Hover-card body: full title, relative time, the Session's own scheduled-task
+ 		* section, and every relevant live status. The task section sits above the
+ 		* status lines so they stay the card's trailing status line.
+ 		*/
+ 		function SessionHoverContent({ node, now, renderSlot, t }) {
+-			const statuses = sessionStatuses(node, t).filter((status) => !(node.archived && (status.state === "done" || status.state === "idle")));
++			const statuses = sessionStatuses(node, t);
+ 			return (0, react_jsx_runtime.jsxs)("div", {
+ 				className: Rows_module_css_default.hoverContent,
+ 				children: [
+@@ -2156,34 +2006,26 @@ window.__ModuleLoader__.load({
+ 						className: Rows_module_css_default.hoverStatus,
+ 						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.StateDot, { state: status.state }), (0, react_jsx_runtime.jsx)("span", { children: status.label })]
+ 					}, status.label)),
+-					node.archived && (0, react_jsx_runtime.jsxs)("div", {
+-						className: clsx(Rows_module_css_default.hoverStatus, Rows_module_css_default.hoverArchived),
+-						children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }), (0, react_jsx_runtime.jsx)("span", { children: t("row.archived") })]
+-					})
+ 				]
+ 			});
+ 		}
+ 		/**
+ 		* One flat search result: title, Workspace context, and optional content
+ 		* excerpt. Search navigation opens the session only; it does not address an
+-		* event inside the conversation. Archived rows carry a hover unarchive
+-		* button, because search is where the filter surfaces them for recovery.
+ 		* @param props.result - merged local/content search row.
+ 		* @param props.currentId - selected session id.
+ 		* @param props.onOpen - open the selected session.
+-		* @param props.onUnarchive - unarchive an archived result row.
+ 		* @param props.t - Workspace-browser translation seat.
+ 		* @returns the result row.
+ 		*/
+-		function SearchResultItem({ result, currentId, onOpen, onUnarchive, t }) {
++		function SearchResultItem({ result, currentId, onOpen, t }) {
+ 			const selected = result.id === currentId;
+ 			const statuses = sessionStatuses(result, t);
+ 			const primaryStatus = statuses[0];
+ 			return (0, react_jsx_runtime.jsxs)("div", {
+-				className: clsx(Rows_module_css_default.searchResultRow, selected && Rows_module_css_default.selected, result.archived && Rows_module_css_default.archived),
++				className: clsx(Rows_module_css_default.searchResultRow, selected && Rows_module_css_default.selected),
+ 				role: "treeitem",
+ 				"aria-selected": selected,
+-				"aria-description": result.archived ? t("toast.archivedNotOpenable") : void 0,
+ 				onClick: () => {
+ 					onOpen(result.id);
+ 				},
+@@ -2192,32 +2034,12 @@ window.__ModuleLoader__.load({
+ 					children: [
+ 						(0, react_jsx_runtime.jsx)("span", {
+ 							className: Rows_module_css_default.slot,
+-							children: !result.archived && primaryStatus.state !== "idle" && (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses })
++							children: primaryStatus.state !== "idle" && (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses })
+ 						}),
+ 						(0, react_jsx_runtime.jsx)("span", {
+ 							className: Rows_module_css_default.searchResultTitle,
+ 							children: result.title || t("session.untitled")
+ 						}),
+-						result.archived && (0, react_jsx_runtime.jsx)("span", {
+-							className: Rows_module_css_default.rowActions,
+-							children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+-								label: t("actions.unarchive"),
+-								side: "bottom",
+-								align: "end",
+-								delayMs: 500,
+-								portal: true,
+-								children: (0, react_jsx_runtime.jsx)("button", {
+-									type: "button",
+-									className: Rows_module_css_default.iconButton,
+-									"aria-label": t("menu.unarchiveSession"),
+-									onClick: (e) => {
+-										e.stopPropagation();
+-										onUnarchive(result.id);
+-									},
+-									children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 })
+-								})
+-							})
+-						})
+ 					]
+ 				}), (0, react_jsx_runtime.jsxs)("span", {
+ 					className: Rows_module_css_default.searchResultMeta,
+@@ -2231,26 +2053,7 @@ window.__ModuleLoader__.load({
+ 				})]
+ 			});
+ 		}
+-		/**
+-		* One top-level 32px session row: leading 16px cell (status dot, or the
+-		* leading seat while the row's primary state is idle), title, relative time or
+-		* compact pending label, and the row actions menu. A row that owns a state dot
+-		* keeps that cell and renders no seat, so an ambient automation mark never
+-		* appears beside the row's own state dot. An archived row keeps the cell blank:
+-		* neither marker renders there, and its live status stays on the hover card.
+-		* @param props.node - derived session node.
+-		* @param props.currentId - selected session id (row highlight).
+-		* @param props.now - epoch ms for relative-time formatting.
+-		* @param props.onOpen - open a session by id.
+-		* @param props.onRenameRequest - open the rename dialog from a title double-click (id + current title).
+-		* @param props.renderSlot - child-seat renderer for the row's action lists
+-		* (`sidebar.workspaces.session.menu.item` / `sidebar.workspaces.session.row.action`),
+-		* its leading decoration, and its hover-card section.
+-		* @param props.onReveal - scroll this row into view after search navigation, then acknowledge it.
+-		* @param props.drag - optional row-drag target wiring; blank rows cannot start a drag.
+-		* @param props.t - the browser root's locale seat.
+-		* @returns the session row.
+-		*/
++
+ 		function SessionNodeItem({ node, currentId, now, onOpen, onRenameRequest, renderSlot, onReveal, drag, t }) {
+ 			const row = node;
+ 			const title = displayTitle(node, t);
+@@ -2258,7 +2061,7 @@ window.__ModuleLoader__.load({
+ 			const statuses = sessionStatuses(node, t);
+ 			const primaryStatus = statuses[0];
+ 			const showStatus = primaryStatus.state !== "idle";
+-			const draggable = drag !== void 0 && !row.blank && !row.archived;
++			const draggable = drag !== void 0 && !row.blank;
+ 			const [menuOpen, setMenuOpen] = (0, react.useState)(false);
+ 			const menuOpenState = (0, react.useMemo)(() => [menuOpen, setMenuOpen], [menuOpen]);
+ 			const rowRef = (0, react.useRef)(null);
+@@ -2273,10 +2076,11 @@ window.__ModuleLoader__.load({
+ 				anchor: (0, react_jsx_runtime.jsxs)("div", {
+ 					ref: rowRef,
+ 					"data-row-key": `session:${node.id}`,
+-					className: clsx(Rows_module_css_default.sessionRow, selected && Rows_module_css_default.selected, menuOpen && Rows_module_css_default.menuOpen, row.archived && Rows_module_css_default.archived, drag?.marker === "before" && Rows_module_css_default.dropBefore, drag?.marker === "after" && Rows_module_css_default.dropAfter),
++					className: clsx(Rows_module_css_default.sessionRow, selected && Rows_module_css_default.selected, menuOpen && Rows_module_css_default.menuOpen, drag?.marker === "before" && Rows_module_css_default.dropBefore, drag?.marker === "after" && Rows_module_css_default.dropAfter),
+ 					role: "treeitem",
+ 					"aria-selected": selected,
+-					"aria-description": row.archived ? t("toast.archivedNotOpenable") : void 0,
++					"aria-description": row.pinned ? t("row.pinned") : void 0,
++					"data-pinned": row.pinned || void 0,
+ 					onClick: () => {
+ 						onOpen(node.id);
+ 					},
+@@ -2303,7 +2107,7 @@ window.__ModuleLoader__.load({
+ 					children: [
+ 						(0, react_jsx_runtime.jsx)("span", {
+ 							className: Rows_module_css_default.slot,
+-							children: !row.archived && !row.blank && (showStatus ? (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses }) : renderSlot("sidebar.session.row.leading", { sessionId: node.id }))
++							children: !row.blank && (showStatus ? (0, react_jsx_runtime.jsx)(SessionStatusDots, { statuses }) : renderSlot("sidebar.session.row.leading", { sessionId: node.id }))
+ 						}),
+ 						(0, react_jsx_runtime.jsx)("span", {
+ 							ref: titleRef,
+@@ -2319,8 +2123,7 @@ window.__ModuleLoader__.load({
+ 							"aria-hidden": primaryStatus.trailingLabel === void 0 ? void 0 : true,
+ 							children: primaryStatus.trailingLabel ?? timeLabel(row.updatedAt, now, t)
+ 						}),
+-						row.pinned && !row.archived && (0, react_jsx_runtime.jsx)(PinnedIndicator, { t }),
+-						!row.blank && (0, react_jsx_runtime.jsxs)("span", {
++						(0, react_jsx_runtime.jsxs)("span", {
+ 							className: Rows_module_css_default.rowActions,
+ 							onClick: (e) => {
+ 								e.stopPropagation();
+@@ -2345,9 +2148,6 @@ window.__ModuleLoader__.load({
+ 									sessionId: node.id,
+ 									displayTitle: row.title
+ 								}, { hookContext: menuOpenState })
+-							}), renderSlot("sidebar.workspaces.session.row.action", {
+-								sessionId: node.id,
+-								displayTitle: row.title
+ 							})]
+ 						})
+ 					]
+@@ -2727,7 +2527,7 @@ window.__ModuleLoader__.load({
+ 			document.head.appendChild(tag);
+ 		}
+ 		var WorkspaceBrowser_module_css_default = {
+-			"archiveActivity": "bhn1Oq_archiveActivity",
++
+ 			"clearButton": "bhn1Oq_clearButton",
+ 			"deleteAction": "bhn1Oq_deleteAction",
+ 			"deleteStatus": "bhn1Oq_deleteStatus",
+@@ -2873,8 +2673,8 @@ window.__ModuleLoader__.load({
+ 				};
+ 			}, [active]);
+ 		}
+-		/** Grouping, ordering, and archived-filter menu; own open state so it resets with the wide chrome. */
+-		function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrderPick, onArchivedFilterPick, t }) {
++
++		function ViewOptionsMenu({ groupBy, orderBy, onGroupPick, onOrderPick, t }) {
+ 			const [open, setOpen] = (0, react.useState)(false);
+ 			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Menu, {
+ 				open,
+@@ -2921,46 +2721,14 @@ window.__ModuleLoader__.load({
+ 						label: t("orderBy.updated"),
+ 						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconClockOutlineRegular, {})
+ 					},
+-					{
+-						type: "separator",
+-						id: "archived-filter-separator"
+-					},
+-					{
+-						type: "label",
+-						id: "filter-by",
+-						text: t("filterBy.label")
+-					},
+-					{
+-						id: "hide-archived",
+-						label: t("viewOptions.hideArchived"),
+-						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOffOutlineRegular, {})
+-					},
+-					{
+-						id: "show-archived",
+-						label: t("viewOptions.showArchived"),
+-						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, {})
+-					},
+-					{
+-						id: "only-archived",
+-						label: t("viewOptions.onlyArchived"),
+-						icon: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveCheckOutlineRegular, {})
+-					}
+ 				],
+ 				selectedIds: [
+ 					groupBy,
+ 					orderBy,
+-					{
+-						default: "hide-archived",
+-						show: "show-archived",
+-						only: "only-archived"
+-					}[archivedFilter]
+ 				],
+ 				onSelect: (id) => {
+ 					if (id === "workspace" || id === "workspace-tree" || id === "flat") onGroupPick(id);
+ 					else if (id === "manual" || id === "updated") onOrderPick(id);
+-					else if (id === "hide-archived") onArchivedFilterPick("default");
+-					else if (id === "show-archived") onArchivedFilterPick("show");
+-					else if (id === "only-archived") onArchivedFilterPick("only");
+ 					setOpen(false);
+ 				},
+ 				align: "end",
+@@ -3002,26 +2770,19 @@ window.__ModuleLoader__.load({
+ 			const rect = e.currentTarget.getBoundingClientRect();
+ 			return e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+ 		}
+-		/** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
+-		function EmptySessions({ rowState, onLeaveArchivedOnly, t }) {
+-			const archivedOnly = rowState.archivedFilter === "only";
++
++		function EmptySessions({ t }) {
+ 			return (0, react_jsx_runtime.jsxs)("div", {
+ 				className: WorkspaceBrowser_module_css_default.emptyState,
+ 				"data-row-key": "empty",
+ 				children: [
+-					archivedOnly ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 24 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, { size: 24 }),
+-					(0, react_jsx_runtime.jsx)("div", { children: archivedOnly ? t("empty.noneArchived") : t("empty.none") }),
+-					archivedOnly && (0, react_jsx_runtime.jsx)("button", {
+-						type: "button",
+-						className: WorkspaceBrowser_module_css_default.emptyAction,
+-						onClick: onLeaveArchivedOnly,
+-						children: t("empty.viewOthers")
+-					})
++					(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconQueueOutlineRegular, { size: 24 }),
++					(0, react_jsx_runtime.jsx)("div", { children: t("empty.none") })
+ 				]
+ 			});
+ 		}
+ 		/** The scrolling session tree; unmounting drops the sessions subscription and the session watermarks. */
+-		function SessionTree({ list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds, rowState, onLeaveArchivedOnly, workspaceReady, animationResetKey, usePanelInfo, onRenameRequest, onDeleteRequest, onSessionRenameRequest, renderSlot, insertWorkspaceBefore, nestWorkspaces, groupExpansion, setGroupExpanded, setSessionOrder, home, t, revealSessionId, onSessionRevealed, shortcuts }) {
++		function SessionTree({ list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds, rowState, workspaceReady, animationResetKey, usePanelInfo, onRenameRequest, onDeleteRequest, onSessionRenameRequest, renderSlot, insertWorkspaceBefore, nestWorkspaces, groupExpansion, setGroupExpanded, setSessionOrder, home, t, revealSessionId, onSessionRevealed, shortcuts }) {
+ 			const panelActive = usePanelInfo((info) => info.activePanelId !== null);
+ 			const statuses = useSessionStatus((s) => s);
+ 			const current = panelActive ? void 0 : Object.values(list.byId).find((session) => (session.retainedBy.mainView ?? 0) > 0)?.id;
+@@ -3343,7 +3104,6 @@ window.__ModuleLoader__.load({
+ 						resetKey: JSON.stringify([animationResetKey, watermarkMotionKey]),
+ 						children: [groups.length === 0 && (0, react_jsx_runtime.jsx)(EmptySessions, {
+ 							rowState,
+-							onLeaveArchivedOnly,
+ 							t
+ 						}), groupRows]
+ 					}),
+@@ -3352,7 +3112,7 @@ window.__ModuleLoader__.load({
+ 			});
+ 		}
+ 		/** The flat "In one list" body: every session is one draggable top-level row. */
+-		function FlatList({ list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, open, onSessionRenameRequest, usePanelInfo, setSessionOrder, workspaceReady, animationResetKey, revealSessionId, onSessionRevealed, renderSlot, t }) {
++		function FlatList({ list, sessionIds, rowState, useSessionStatus, open, onSessionRenameRequest, usePanelInfo, setSessionOrder, workspaceReady, animationResetKey, revealSessionId, onSessionRevealed, renderSlot, t }) {
+ 			const panelActive = usePanelInfo((info) => info.activePanelId !== null);
+ 			const statuses = useSessionStatus((s) => s);
+ 			const rows = (0, react.useMemo)(() => deriveFlat(list, sessionIds, rowState, statuses), [
+@@ -3383,7 +3143,6 @@ window.__ModuleLoader__.load({
+ 					resetKey: animationResetKey,
+ 					children: [rows.length === 0 && (0, react_jsx_runtime.jsx)(EmptySessions, {
+ 						rowState,
+-						onLeaveArchivedOnly,
+ 						t
+ 					}), rows.map((node) => {
+ 						const active = drag !== null && drag.pinned === node.pinned;
+@@ -3438,7 +3197,7 @@ window.__ModuleLoader__.load({
+ 			});
+ 		}
+ 		/** Flat search body: local metadata matches plus the current Host result page. */
+-		function SearchResults({ useSessions, useSessionStatus, open, onUnarchive, workspaces, archivedSessionIds, archivedFilter, query, remote, resultLimit, usePanelInfo, t }) {
++		function SearchResults({ useSessions, useSessionStatus, open, workspaces, query, remote, resultLimit, usePanelInfo, t }) {
+ 			const panelActive = usePanelInfo((info) => info.activePanelId !== null);
+ 			const list = useSessions((s) => s);
+ 			const statuses = useSessionStatus((s) => s);
+@@ -3448,12 +3207,10 @@ window.__ModuleLoader__.load({
+ 				items: [],
+ 				hasMore: false
+ 			};
+-			const results = (0, react.useMemo)(() => deriveSearchResults(list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit), [
++			const results = (0, react.useMemo)(() => deriveSearchResults(list, workspaces, query, statuses, currentRemote, resultLimit), [
+ 				list,
+ 				workspaces,
+ 				query,
+-				archivedSessionIds,
+-				archivedFilter,
+ 				statuses,
+ 				currentRemote,
+ 				resultLimit
+@@ -3473,7 +3230,6 @@ window.__ModuleLoader__.load({
+ 								result,
+ 								currentId,
+ 								onOpen: open,
+-								onUnarchive,
+ 								t
+ 							}, result.id))
+ 						}),
+@@ -3506,7 +3262,7 @@ window.__ModuleLoader__.load({
+ 		* @param props - composed slot props (shell owner share + store + injected actions).
+ 		* @returns the region element tree.
+ 		*/
+-		function WorkspaceBrowser({ wide, usePanelInfo, expandSidebar, useSessions, useSessionStatus, useWorkspaces, useStore, actions, startSession, open, requestSessionRename, notifyArchivedNotOpenable, renameWorkspace, deleteWorkspace, insertWorkspaceBefore, unarchiveSession, createWorkspace, searchSessions, searchResultLimit, useDirectoryFlow, useHostInfo, useShortcuts, useWorkspaceShortcuts, requestSearch, requestAddWorkspace, closeAddWorkspace, setDirectoryBusy, renderSlot, t }) {
++		function WorkspaceBrowser({ wide, usePanelInfo, expandSidebar, useSessions, useSessionStatus, useWorkspaces, useStore, actions, startSession, open, requestSessionRename, renameWorkspace, deleteWorkspace, insertWorkspaceBefore, createWorkspace, searchSessions, searchResultLimit, useDirectoryFlow, useHostInfo, useShortcuts, useWorkspaceShortcuts, requestSearch, requestAddWorkspace, closeAddWorkspace, setDirectoryBusy, renderSlot, t }) {
+ 			const home = useHostInfo((info) => info.home);
+ 			const shortcuts = useShortcuts((rows) => rows);
+ 			const searchShortcut = shortcuts.find((row) => row.id === "session.search");
+@@ -3521,24 +3277,12 @@ window.__ModuleLoader__.load({
+ 			})), [storedWorkspaces, defaultWorkspaceName]);
+ 			const workspacePhase = useWorkspaces((state) => state.phase);
+ 			const workspaceStreamState = useWorkspaces((state) => state.state);
+-			const archivedSessionIds = useWorkspaces((state) => state.archivedSessionIds);
+ 			const pinnedSessionIds = useWorkspaces((state) => state.pinnedSessionIds);
+ 			const directoryFlowAvailable = useDirectoryFlow((occupied) => occupied);
+ 			const groupBy = useStore((s) => s.groupBy);
+ 			const orderBy = useStore((s) => s.orderBy);
+-			const archivedFilter = useStore((s) => s.archivedFilter ?? "default");
+ 			const groupExpansion = useStore((s) => s.groupExpansion);
+ 			const sessionOrderByAccount = useStore((s) => s.sessionOrderByAccount);
+-			const guardedOpen = (sessionId) => {
+-				if (archivedSessionIds.includes(sessionId)) {
+-					notifyArchivedNotOpenable();
+-					return;
+-				}
+-				open(sessionId);
+-			};
+-			const leaveArchivedOnly = () => {
+-				actions.setArchivedFilter("default");
+-			};
+ 			const workspaceReady = workspacePhase === "ready" && workspaceStreamState !== "loading";
+ 			const mainSessionId = Object.values(list.byId).find((session) => (session.retainedBy.mainView ?? 0) > 0)?.id;
+ 			const currentBlank = mainSessionId !== void 0 && list.byId[mainSessionId]?.blank === true ? mainSessionId : void 0;
+@@ -3548,12 +3292,8 @@ window.__ModuleLoader__.load({
+ 			}, [list, workspaces]);
+ 			const orderState = (0, react.useMemo)(() => ({
+ 				pinnedSessionIds,
+-				archivedSessionIds
+-			}), [archivedSessionIds, pinnedSessionIds]);
+-			const rowState = (0, react.useMemo)(() => ({
+-				...orderState,
+-				archivedFilter
+-			}), [orderState, archivedFilter]);
++			}), [pinnedSessionIds]);
++			const rowState = orderState;
+ 			const flatMemberIds = (0, react.useMemo)(() => sessionMemberIds(list), [list]);
+ 			const orderedWorkspaces = (0, react.useMemo)(() => workspaces.map((workspace) => {
+ 				const memberIds = workspace.sessionIds;
+@@ -3662,10 +3402,6 @@ window.__ModuleLoader__.load({
+ 			const wsPlusRef = (0, react.useRef)(null);
+ 			const composingRef = (0, react.useRef)(false);
+ 			const openSearchResult = (sessionId) => {
+-				if (archivedSessionIds.includes(sessionId)) {
+-					notifyArchivedNotOpenable();
+-					return;
+-				}
+ 				setRevealSessionId(sessionId);
+ 				setQuery("");
+ 				setSearchExpanded(false);
+@@ -3789,11 +3525,6 @@ window.__ModuleLoader__.load({
+ 					setRenameError(reason instanceof Error ? reason.message : String(reason));
+ 				});
+ 			};
+-			const onSessionUnarchive = (sessionId) => {
+-				unarchiveSession(sessionId).catch((reason) => {
+-					console.warn("session unarchive rejected:", reason);
+-				});
+-			};
+ 			const [deleteTarget, setDeleteTarget] = (0, react.useState)(null);
+ 			const [deleting, setDeleting] = (0, react.useState)(false);
+ 			const [deleteCommittedId, setDeleteCommittedId] = (0, react.useState)(null);
+@@ -3897,12 +3628,10 @@ window.__ModuleLoader__.load({
+ 								children: [wide && (0, react_jsx_runtime.jsx)(ViewOptionsMenu, {
+ 									groupBy,
+ 									orderBy,
+-									archivedFilter,
+ 									onGroupPick: actions.setGroupBy,
+ 									onOrderPick: (mode) => {
+ 										actions.setOrderBy(mode, activeSessionOrders);
+ 									},
+-									onArchivedFilterPick: actions.setArchivedFilter,
+ 									t
+ 								}), directoryFlowAvailable && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+ 									label: t("workspace.add"),
+@@ -3967,10 +3696,7 @@ window.__ModuleLoader__.load({
+ 							useSessions,
+ 							useSessionStatus,
+ 							open: openSearchResult,
+-							onUnarchive: onSessionUnarchive,
+ 							workspaces,
+-							archivedSessionIds,
+-							archivedFilter,
+ 							query: normalizedQuery,
+ 							remote: remoteSearch,
+ 							resultLimit: searchResultLimit,
+@@ -3980,11 +3706,10 @@ window.__ModuleLoader__.load({
+ 							list,
+ 							sessionIds: orderedFlatSessionIds,
+ 							rowState,
+-							onLeaveArchivedOnly: leaveArchivedOnly,
+ 							workspaceReady,
+-							animationResetKey: `${groupBy}/${orderBy}/${archivedFilter}`,
++							animationResetKey: `${groupBy}/${orderBy}`,
+ 							useSessionStatus,
+-							open: guardedOpen,
++							open,
+ 							onSessionRenameRequest: requestSessionRename,
+ 							renderSlot,
+ 							setSessionOrder: saveSessionOrder,
+@@ -4002,14 +3727,13 @@ window.__ModuleLoader__.load({
+ 							ungroupedSessionIds: orderedUngroupedSessionIds,
+ 							workspaceReady,
+ 							nestWorkspaces: groupBy === "workspace-tree",
+-							animationResetKey: `${groupBy}/${orderBy}/${archivedFilter}`,
++							animationResetKey: `${groupBy}/${orderBy}`,
+ 							groupExpansion,
+ 							setGroupExpanded: actions.setGroupExpanded,
+ 							setSessionOrder: saveSessionOrder,
+ 							rowState,
+-							onLeaveArchivedOnly: leaveArchivedOnly,
+ 							startSession,
+-							open: guardedOpen,
++							open,
+ 							insertWorkspaceBefore,
+ 							revealSessionId,
+ 							onSessionRevealed: acknowledgeSessionReveal,
+@@ -4119,163 +3843,6 @@ window.__ModuleLoader__.load({
+ 			});
+ 		}
+ 		//#endregion
+-		//#region lib/types/client/session-actions/ArchiveSession.js
+-		/**
+-		* The archive action: a `sidebar.workspaces.session.menu.item` row and a
+-		* `sidebar.workspaces.session.row.action` button over one injected behavior,
+-		* plus the `shell.overlay` dialog that confirms stopping a Session's running
+-		* work before archiving it. The same entries restore an archived row; the
+-		* notice a successful archive raises and the diagnostics for Host rejections
+-		* live in the injected callbacks, not here.
+-		*/
+-		/**
+-		* Menu row (order 400): archive, or restore an archived row.
+-		* @param props - owner share, the archive share, and the menu open state.
+-		* @returns the row.
+-		*/
+-		function ArchiveSessionMenuItem({ sessionId, useArchived, useMenuOpenState, useShortcuts, archiveSession, unarchiveSession, t }) {
+-			const [, setMenuOpen] = useMenuOpenState();
+-			const shortcut = useShortcuts((rows) => rows.find((row) => row.id === "session.archive"));
+-			const archived = useArchived((set) => set.has(sessionId));
+-			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+-				shortcut: archived ? void 0 : shortcut,
+-				icon: archived ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 }),
+-				onSelect: () => {
+-					setMenuOpen(false);
+-					(archived ? unarchiveSession : archiveSession)(sessionId);
+-				},
+-				children: t(archived ? "menu.unarchiveSession" : "menu.archiveSession")
+-			});
+-		}
+-		/**
+-		* Hover button (order 100): archive, or restore an archived row.
+-		* @param props - owner share and the archive share.
+-		* @returns the button.
+-		*/
+-		function ArchiveSessionRowButton({ sessionId, useArchived, archiveSession, unarchiveSession, t }) {
+-			const archived = useArchived((set) => set.has(sessionId));
+-			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+-				label: t(archived ? "actions.unarchive" : "actions.archive"),
+-				side: "bottom",
+-				align: "end",
+-				delayMs: 500,
+-				portal: true,
+-				children: (0, react_jsx_runtime.jsx)("button", {
+-					type: "button",
+-					className: Rows_module_css_default.iconButton,
+-					"aria-label": t(archived ? "menu.unarchiveSession" : "menu.archiveSession"),
+-					onClick: () => {
+-						(archived ? unarchiveSession : archiveSession)(sessionId);
+-					},
+-					children: archived ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconUnarchiveOutlineRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconArchiveOutlineRegular, { size: 14 })
+-				})
+-			});
+-		}
+-		/**
+-		* The `shell.overlay` entry: nothing while no confirmation is pending,
+-		* otherwise one dialog per request (keyed by the Session). Confirming asks
+-		* the Host to stop the listed work and archive; cancelling leaves the
+-		* Session running and visible.
+-		* @param props - the request hook, its settlement, the stop-and-archive hop, and the locale seat.
+-		* @returns the open dialog, or null.
+-		*/
+-		function SessionArchiveConfirmDialog({ useArchiveRequest, settleSessionArchive, stopAndArchiveSession, t }) {
+-			const request = useArchiveRequest((pending) => pending);
+-			if (request === null) return null;
+-			return (0, react_jsx_runtime.jsx)(ArchiveConfirmForm, {
+-				request,
+-				stopAndArchiveSession,
+-				onSettle: settleSessionArchive,
+-				t
+-			}, request.sessionId);
+-		}
+-		/** One request's dialog: in-flight and error state die with it. */
+-		function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }) {
+-			const [archiving, setArchiving] = (0, react.useState)(false);
+-			const [error, setError] = (0, react.useState)(null);
+-			const close = () => {
+-				if (archiving) return;
+-				onSettle();
+-			};
+-			const confirm = () => {
+-				setArchiving(true);
+-				setError(null);
+-				stopAndArchiveSession(request.sessionId).then(() => {
+-					setArchiving(false);
+-					onSettle();
+-				}).catch((reason) => {
+-					setArchiving(false);
+-					setError(reason instanceof Error ? reason.message : String(reason));
+-				});
+-			};
+-			return (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+-				open: true,
+-				onClose: close,
+-				closeLabel: t("close"),
+-				title: t("archive.confirm.title"),
+-				description: t("archive.confirm.desc", { title: request.displayTitle }),
+-				footer: (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+-					variant: "outline",
+-					disabled: archiving,
+-					onClick: close,
+-					children: t("cancel")
+-				}), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+-					variant: "outline",
+-					className: WorkspaceBrowser_module_css_default.deleteAction,
+-					disabled: archiving,
+-					onClick: confirm,
+-					children: t("archive.confirm.action")
+-				})] }),
+-				children: [
+-					(0, react_jsx_runtime.jsx)("ul", {
+-						className: WorkspaceBrowser_module_css_default.archiveActivity,
+-						"aria-label": t("archive.confirm.activity"),
+-						children: request.activity.map((entry, index) => (0, react_jsx_runtime.jsx)("li", { children: activityLine(entry, t) }, `${entry.kind}-${String(index)}`))
+-					}),
+-					archiving && (0, react_jsx_runtime.jsx)("div", {
+-						className: WorkspaceBrowser_module_css_default.deleteStatus,
+-						role: "status",
+-						children: t("archive.confirm.pending")
+-					}),
+-					error !== null && (0, react_jsx_runtime.jsx)("div", {
+-						className: WorkspaceBrowser_module_css_default.renameError,
+-						role: "alert",
+-						children: error
+-					})
+-				]
+-			});
+-		}
+-		/**
+-		* One family's line: its count and the items' labels (ids when a family
+-		* carries no label). A family this dictionary does not know — a provider
+-		* merged into the kind map — falls through to the generic line.
+-		*/
+-		function activityLine(entry, t) {
+-			const items = entry.items ?? [];
+-			const n = items.length;
+-			const names = items.map((item) => item.label ?? item.id).join(t("archive.confirm.listSeparator"));
+-			const plural = n === 1 ? "one" : "other";
+-			switch (entry.kind) {
+-				case "turn": return t("archive.confirm.turn");
+-				case "subagent": return t(`archive.confirm.subagents.${plural}`, {
+-					n,
+-					names
+-				});
+-				case "job": return t(`archive.confirm.jobs.${plural}`, {
+-					n,
+-					names
+-				});
+-				case "schedule": return t(`archive.confirm.schedules.${plural}`, {
+-					n,
+-					names
+-				});
+-				default: return t(`archive.confirm.other.${plural}`, {
+-					kind: entry.kind,
+-					n
+-				});
+-			}
+-		}
+-		//#endregion
+ 		//#region lib/types/client/session-actions/derived.js
+ 		/**
+ 		* Project one observable into another, recomputing only when the source
+@@ -4326,31 +3893,10 @@ window.__ModuleLoader__.load({
+ 		}
+ 		//#endregion
+ 		//#region lib/types/client/session-actions/PinSession.js
+-		/**
+-		* The pin action: a `sidebar.workspaces.session.menu.item` row and a
+-		* `sidebar.workspaces.session.row.action` button over one injected behavior.
+-		* Pin and archive are mutually exclusive on the Host, so the action reads both
+-		* sets and does not offer itself on an archived row; what a pin does beyond
+-		* the Host call (fronting the Session in its saved orders, the failure
+-		* notice) lives in the injected callbacks, not here.
+-		*/
+-		/** The row's pin and archive membership, one Set lookup each. */
+-		function usePinState({ sessionId, usePinned, useArchived }) {
+-			return {
+-				pinned: usePinned((pinned) => pinned.has(sessionId)),
+-				archived: useArchived((archived) => archived.has(sessionId))
+-			};
+-		}
+-		/**
+-		* Menu row (order 100): pin or unpin by the row's current state; absent on archived rows.
+-		* @param props - owner share, the pin share, and the menu open state.
+-		* @returns the row, or null for an archived Session.
+-		*/
+ 		function PinSessionMenuItem(props) {
+ 			const { sessionId, useMenuOpenState, pinSession, unpinSession, t } = props;
+ 			const [, setMenuOpen] = useMenuOpenState();
+-			const { pinned, archived } = usePinState(props);
+-			if (archived) return null;
++			const pinned = props.usePinned((ids) => ids.has(sessionId));
+ 			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.MenuItemButton, {
+ 				icon: pinned ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, {}) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, {}),
+ 				onSelect: () => {
+@@ -4360,32 +3906,6 @@ window.__ModuleLoader__.load({
+ 				children: t(pinned ? "menu.unpinSession" : "menu.pinSession")
+ 			});
+ 		}
+-		/**
+-		* Hover button (order 200, rightmost: it lands where the rest-state pin marker sits); absent on archived rows.
+-		* @param props - owner share and the pin share.
+-		* @returns the button, or null for an archived Session.
+-		*/
+-		function PinSessionRowButton(props) {
+-			const { sessionId, pinSession, unpinSession, t } = props;
+-			const { pinned, archived } = usePinState(props);
+-			if (archived) return null;
+-			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+-				label: t(pinned ? "actions.unpin" : "actions.pin"),
+-				side: "bottom",
+-				align: "end",
+-				delayMs: 500,
+-				portal: true,
+-				children: (0, react_jsx_runtime.jsx)("button", {
+-					type: "button",
+-					className: Rows_module_css_default.iconButton,
+-					"aria-label": t(pinned ? "menu.unpinSession" : "menu.pinSession"),
+-					onClick: () => {
+-						(pinned ? unpinSession : pinSession)(sessionId);
+-					},
+-					children: pinned ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinFillRegular, { size: 14 }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPinOutlineRegular, { size: 14 })
+-				})
+-			});
+-		}
+ 		//#endregion
+ 		//#region lib/types/client/session-actions/RenameSession.js
+ 		/**
+@@ -4534,22 +4054,6 @@ window.__ModuleLoader__.load({
+ 			});
+ 		}
+ 		/**
+-		* Keep the archive filter action reactive without subscribing unrelated notices.
+-		* @param props - Archive notice, display mapping, and the existing viewing store.
+-		* @returns The shared Toast occurrence with its current actions.
+-		*/
+-		function ArchiveToastEntry(props) {
+-			const { dismissToast, display, filterAction, useStore, t, renderFactorySlot, seq } = props;
+-			const archivedVisible = useStore((state) => (state.archivedFilter ?? "default") !== "default");
+-			const fields = display(props, t, dismissToast);
+-			return renderFactorySlot("workspace.toast.content", {
+-				...fields,
+-				actions: [...fields.actions ?? [], ...archivedVisible ? [] : [filterAction(t, dismissToast)]],
+-				seq,
+-				onDone: dismissToast
+-			});
+-		}
+-		/**
+ 		* Present plain display data with the shared primitive's timing and portal.
+ 		* @param props - Localized display fields, display identity, and dismissal.
+ 		* @returns One Toast, remounted only for a new display identity.
+@@ -4568,18 +4072,8 @@ window.__ModuleLoader__.load({
+ 		//#region lib/types/client/toast/register.js
+ 		/** Register notice presentations with their business-owned display fields and actions.
+ 		* @param ctx - Workspace plugin context.
+-		* @param viewStore - Viewing store, read only by archive notices.
+-		* @param actions - Archive and source-opening callbacks.
+ 		*/
+-		function registerToasts(ctx, viewStore, actions) {
+-			const archiveFilterAction = (t, dismiss) => ({
+-				prefix: t("toast.archivedOr"),
+-				label: t("toast.archivedFilter"),
+-				onClick: () => {
+-					dismiss();
+-					actions.showArchived();
+-				}
+-			});
++		function registerToasts(ctx, actions) {
+ 			ctx.slots.registerFactory({
+ 				name: "workspace.toast.content",
+ 				scope: "root"
+@@ -4621,24 +4115,6 @@ window.__ModuleLoader__.load({
+ 						tone: "warning"
+ 					}) })
+ 				}, ToastEntry);
+-				yield ctx.slots.register({
+-					name: "workspace.toast",
+-					key: "archivedNotOpenable",
+-					locale: "workspace",
+-					inject: () => ({ display: (_notice, t) => ({
+-						text: t("toast.archivedNotOpenable"),
+-						tone: "warning"
+-					}) })
+-				}, ToastEntry);
+-				yield ctx.slots.register({
+-					name: "workspace.toast",
+-					key: "defaultWorkspaceFailed",
+-					locale: "workspace",
+-					inject: () => ({ display: (_notice, t) => ({
+-						text: t("defaultWorkspace.failed"),
+-						tone: "warning"
+-					}) })
+-				}, ToastEntry);
+ 				yield ctx.slots.register({
+ 					name: "workspace.toast",
+ 					key: "shortcutForkFailed",
+@@ -4675,48 +4151,6 @@ window.__ModuleLoader__.load({
+ 						}]
+ 					}) })
+ 				}, ToastEntry);
+-				yield ctx.slots.register({
+-					name: "workspace.toast",
+-					key: "archived",
+-					locale: "workspace",
+-					store: viewStore,
+-					inject: () => ({
+-						display: (notice, t, dismiss) => ({
+-							text: t("toast.archived"),
+-							tone: "success",
+-							holdMs: 6e3,
+-							actions: [{
+-								label: t("toast.archivedUndo"),
+-								onClick: () => {
+-									dismiss();
+-									actions.undoArchive(notice.sessionId);
+-								}
+-							}]
+-						}),
+-						filterAction: archiveFilterAction
+-					})
+-				}, ArchiveToastEntry);
+-				yield ctx.slots.register({
+-					name: "workspace.toast",
+-					key: "stoppedAndArchived",
+-					locale: "workspace",
+-					store: viewStore,
+-					inject: () => ({
+-						display: (notice, t, dismiss) => ({
+-							text: t("toast.stoppedAndArchived"),
+-							tone: "success",
+-							holdMs: 6e3,
+-							actions: [{
+-								label: t("toast.archivedUndo"),
+-								onClick: () => {
+-									dismiss();
+-									actions.undoArchive(notice.sessionId);
+-								}
+-							}]
+-						}),
+-						filterAction: archiveFilterAction
+-					})
+-				}, ArchiveToastEntry);
+ 			});
+ 		}
+ 		//#endregion
+@@ -4769,13 +4203,13 @@ window.__ModuleLoader__.load({
+ 			"orderBy.manual": "手动排序",
+ 			"orderBy.updated": "最近更新",
+ 			"filterBy.label": "筛选会话",
+-			"viewOptions.hideArchived": "隐藏已归档",
+-			"viewOptions.showArchived": "全部对话（显示已归档）",
+-			"viewOptions.onlyArchived": "仅显示已归档",
++
++
++
+ 			"sessions.expand": "展开其余 {n} 个会话",
+ 			"sessions.collapse": "收起",
+ 			"empty.none": "暂无会话",
+-			"empty.noneArchived": "暂无已归档会话",
++
+ 			"empty.viewOthers": "查看其他会话",
+ 			"empty.noMatches": "无匹配结果",
+ 			"workspace.add": "添加工作区",
+@@ -4800,36 +4234,36 @@ window.__ModuleLoader__.load({
+ 			"delete.desc": "将把“{name}”从工作区列表中移除。文件夹与会话记录会保留，其会话将显示在“未分组”下。",
+ 			"delete.pending": "正在删除工作区…",
+ 			"menu.fork": "分叉会话",
+-			"menu.archiveSession": "归档会话",
+-			"menu.unarchiveSession": "取消归档",
++
++
+ 			"menu.pinSession": "置顶会话",
+ 			"menu.unpinSession": "取消置顶",
+ 			"menu.sessionId": "复制 Session ID",
+ 			"toast.sessionIdCopied": "Session ID 已复制",
+ 			"toast.sessionIdCopyFailed": "复制失败，请重试",
+-			"row.archived": "已归档",
++
+ 			"row.pinned": "已置顶",
+-			"toast.archivedNotOpenable": "已归档对话暂时无法查看，请取消归档后查看",
+-			"toast.archived": "会话已归档，可",
+-			"toast.stoppedAndArchived": "已停止并归档，可",
+-			"archive.confirm.title": "停止并归档此会话？",
+-			"archive.confirm.desc": "“{title}”仍有正在进行的工作。归档会先停止这些工作；之后可在侧栏筛选“全部对话（显示已归档）”中恢复会话，被停止的工作不会自动继续。",
+-			"archive.confirm.activity": "将被停止的工作",
+-			"archive.confirm.turn": "进行中的回合",
+-			"archive.confirm.subagents.one": "{n} 个运行中的子智能体：{names}",
+-			"archive.confirm.subagents.other": "{n} 个运行中的子智能体：{names}",
+-			"archive.confirm.jobs.one": "{n} 个后台任务：{names}",
+-			"archive.confirm.jobs.other": "{n} 个后台任务：{names}",
+-			"archive.confirm.schedules.one": "{n} 条定时提醒：{names}",
+-			"archive.confirm.schedules.other": "{n} 条定时提醒：{names}",
+-			"archive.confirm.other.one": "{n} 项其他工作（{kind}）",
+-			"archive.confirm.other.other": "{n} 项其他工作（{kind}）",
+-			"archive.confirm.listSeparator": "、",
+-			"archive.confirm.action": "停止并归档",
+-			"archive.confirm.pending": "正在停止并归档…",
+-			"toast.archivedUndo": "撤销",
+-			"toast.archivedOr": "或",
+-			"toast.archivedFilter": "筛选已归档会话",
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
+ 			"toast.pinFailed": "置顶失败，请稍后重试",
+ 			"toast.unpinFailed": "取消置顶失败，请稍后重试",
+ 			"toast.createFailed": "新建会话失败：{message}",
+@@ -4839,8 +4273,8 @@ window.__ModuleLoader__.load({
+ 			"sessions.count.other": "{n} 个会话",
+ 			"actions.workspace.aria": "工作区“{name}”的操作",
+ 			"actions.session.aria": "会话“{name}”的操作",
+-			"actions.archive": "归档会话",
+-			"actions.unarchive": "取消归档",
++
++
+ 			"actions.pin": "置顶会话",
+ 			"actions.unpin": "取消置顶",
+ 			"actions.newSession": "新会话",
+@@ -4891,13 +4325,13 @@ window.__ModuleLoader__.load({
+ 			"orderBy.manual": "Manual",
+ 			"orderBy.updated": "Last updated",
+ 			"filterBy.label": "Filter sessions",
+-			"viewOptions.hideArchived": "Hide archived",
+-			"viewOptions.showArchived": "All conversations (show archived)",
+-			"viewOptions.onlyArchived": "Archived only",
++
++
++
+ 			"sessions.expand": "Show {n} more sessions",
+ 			"sessions.collapse": "Show less",
+ 			"empty.none": "No sessions yet",
+-			"empty.noneArchived": "No archived sessions yet",
++
+ 			"empty.viewOthers": "View other sessions",
+ 			"empty.noMatches": "No matches",
+ 			"workspace.add": "Add workspace",
+@@ -4922,36 +4356,36 @@ window.__ModuleLoader__.load({
+ 			"delete.desc": "This removes “{name}” from the workspace list. The folder and session logs will be kept. Its sessions will appear under Ungrouped.",
+ 			"delete.pending": "Deleting workspace…",
+ 			"menu.fork": "Fork session",
+-			"menu.archiveSession": "Archive session",
+-			"menu.unarchiveSession": "Unarchive session",
++
++
+ 			"menu.pinSession": "Pin session",
+ 			"menu.unpinSession": "Unpin session",
+ 			"menu.sessionId": "Copy Session ID",
+ 			"toast.sessionIdCopied": "Session ID copied",
+ 			"toast.sessionIdCopyFailed": "Copy failed. Try again.",
+-			"row.archived": "Archived",
++
+ 			"row.pinned": "Pinned",
+-			"toast.archivedNotOpenable": "Archived sessions cannot be opened. Unarchive it to view.",
+-			"toast.archived": "Session archived. You can ",
+-			"toast.stoppedAndArchived": "Session stopped and archived. You can ",
+-			"archive.confirm.title": "Stop and archive this session?",
+-			"archive.confirm.desc": "“{title}” still has work in progress. Archiving stops it first; you can restore the session later from the “All conversations (show archived)” filter in the sidebar, and the stopped work will not resume on its own.",
+-			"archive.confirm.activity": "Work that will be stopped",
+-			"archive.confirm.turn": "The turn in progress",
+-			"archive.confirm.subagents.one": "{n} running subagent: {names}",
+-			"archive.confirm.subagents.other": "{n} running subagents: {names}",
+-			"archive.confirm.jobs.one": "{n} background job: {names}",
+-			"archive.confirm.jobs.other": "{n} background jobs: {names}",
+-			"archive.confirm.schedules.one": "{n} scheduled reminder: {names}",
+-			"archive.confirm.schedules.other": "{n} scheduled reminders: {names}",
+-			"archive.confirm.other.one": "{n} other item of work ({kind})",
+-			"archive.confirm.other.other": "{n} other items of work ({kind})",
+-			"archive.confirm.listSeparator": ", ",
+-			"archive.confirm.action": "Stop and archive",
+-			"archive.confirm.pending": "Stopping and archiving…",
+-			"toast.archivedUndo": "undo",
+-			"toast.archivedOr": " or ",
+-			"toast.archivedFilter": "filter archived sessions",
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
+ 			"toast.pinFailed": "Pin failed. Try again later.",
+ 			"toast.unpinFailed": "Unpin failed. Try again later.",
+ 			"toast.createFailed": "New session failed: {message}",
+@@ -4961,8 +4395,8 @@ window.__ModuleLoader__.load({
+ 			"sessions.count.other": "{n} sessions",
+ 			"actions.workspace.aria": "Workspace actions for {name}",
+ 			"actions.session.aria": "Session actions for {name}",
+-			"actions.archive": "Archive",
+-			"actions.unarchive": "Unarchive",
++
++
+ 			"actions.pin": "Pin",
+ 			"actions.unpin": "Unpin",
+ 			"actions.newSession": "New session",
+@@ -5064,15 +4498,8 @@ window.__ModuleLoader__.load({
+ 				uiWorkspace.openSession(sessionId);
+ 			};
+ 			const pinnedSet = derive(workspaces.list, (snapshot) => new Set(snapshot.pinnedSessionIds));
+-			const archivedSet = derive(workspaces.list, (snapshot) => new Set(snapshot.archivedSessionIds));
+ 			const renameRequest = derive(shortcutControls.state, (state) => state.renameTarget);
+-			const archiveRequest = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)(null);
+ 			const requestSessionRename = shortcutControls.rename;
+-			const unarchiveSession = (sessionId) => {
+-				uiWorkspace.unarchiveSession(sessionId).catch((reason) => {
+-					console.warn("session unarchive rejected:", reason);
+-				});
+-			};
+ 			const renameSession = async (sessionId, title) => {
+ 				const result = await sessions.using(sessionId, { source: "workspaceOperation" }, (reference) => reference.binding.session.rename(title));
+ 				if (!result.ok) throw new Error(result.error.message);
+@@ -5080,7 +4507,6 @@ window.__ModuleLoader__.load({
+ 			const pinInjected = () => ({
+ 				hooks: {
+ 					pinned: pinnedSet,
+-					archived: archivedSet
+ 				},
+ 				pinSession: (sessionId) => {
+ 					uiWorkspace.pinSession(sessionId).catch(() => {
+@@ -5093,49 +4519,12 @@ window.__ModuleLoader__.load({
+ 					});
+ 				}
+ 			});
+-			const archiveInjected = () => ({
+-				hooks: { archived: archivedSet },
+-				archiveSession: (sessionId) => {
+-					uiWorkspace.archiveSession(sessionId).then(() => {
+-						notify({
+-							kind: "archived",
+-							sessionId
+-						});
+-					}).catch((reason) => {
+-						const activity = activeSessionRefusal(reason);
+-						if (activity === void 0) {
+-							console.warn("session archive rejected:", reason);
+-							return;
+-						}
+-						const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId;
+-						archiveRequest.set({
+-							sessionId,
+-							displayTitle,
+-							activity
+-						});
+-					});
+-				},
+-				unarchiveSession
+-			});
+-			installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession, (reason) => {
++			installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, (reason) => {
+ 				notify({
+ 					kind: "shortcutForkFailed",
+ 					reason
+ 				});
+ 			});
+-			const archiveConfirmInjected = () => ({
+-				hooks: { archiveRequest },
+-				settleSessionArchive: () => {
+-					archiveRequest.set(null);
+-				},
+-				stopAndArchiveSession: async (sessionId) => {
+-					await uiWorkspace.archiveSession(sessionId, { stopActivity: true });
+-					notify({
+-						kind: "stoppedAndArchived",
+-						sessionId
+-					});
+-				}
+-			});
+ 			const forkInjected = () => ({ forkSession: (sessionId) => {
+ 				uiWorkspace.forkSession(sessionId, (childId) => {
+ 					ctx.get("productAnalytics")?.track("branch_session_click", {
+@@ -5159,18 +4548,8 @@ window.__ModuleLoader__.load({
+ 				settleSessionRename: shortcutControls.closeRename,
+ 				renameSession
+ 			});
+-			registerToasts(ctx, viewStore, {
+-				undoArchive: unarchiveSession,
+-				showArchived: () => {
+-					viewInstance.actions.setArchivedFilter("show");
+-				},
+-				openForkSource: (sessionId) => {
+-					if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
+-						notify({ kind: "archivedNotOpenable" });
+-						return;
+-					}
+-					openSession(sessionId);
+-				}
++			registerToasts(ctx, {
++				openForkSource: openSession
+ 			});
+ 			const rowToastInjected = () => ({
+ 				hooks: { toast: rowToast },
+@@ -5186,9 +4565,6 @@ window.__ModuleLoader__.load({
+ 				searchSessions,
+ 				searchResultLimit: sessions.searchResultLimit,
+ 				requestSessionRename,
+-				notifyArchivedNotOpenable: () => {
+-					notify({ kind: "archivedNotOpenable" });
+-				},
+ 				renameWorkspace: async (workspaceId, title) => {
+ 					await workspaces.rename(workspaceId, title);
+ 				},
+@@ -5198,9 +4574,6 @@ window.__ModuleLoader__.load({
+ 				insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
+ 					await workspaces.insertBefore(workspaceId, beforeWorkspaceId);
+ 				},
+-				unarchiveSession: async (sessionId) => {
+-					await uiWorkspace.unarchiveSession(sessionId);
+-				},
+ 				createWorkspace: (input) => workspaces.create(input),
+ 				requestSearch: shortcutControls.search,
+ 				requestAddWorkspace: shortcutControls.add,
+@@ -5232,10 +4605,6 @@ window.__ModuleLoader__.load({
+ 							shortcuts: ctx.shortcuts.catalog
+ 						} }
+ 					},
+-					"sidebar.workspaces.session.row.action": {
+-						kind: "list",
+-						scope: "root"
+-					},
+ 					"sidebar.session.row.leading": {
+ 						kind: "list",
+ 						scope: "root"
+@@ -5271,13 +4640,6 @@ window.__ModuleLoader__.load({
+ 					locale: NS,
+ 					inject: forkInjected
+ 				}, ForkSessionMenuItem);
+-				yield ctx.slots.register({
+-					name: "sidebar.workspaces.session.menu.item",
+-					id: "archive",
+-					order: 400,
+-					locale: NS,
+-					inject: archiveInjected
+-				}, ArchiveSessionMenuItem);
+ 				yield ctx.slots.register({
+ 					name: "sidebar.workspaces.session.menu.item",
+ 					id: "session-id",
+@@ -5286,22 +4648,6 @@ window.__ModuleLoader__.load({
+ 					inject: sessionIdInjected
+ 				}, SessionIdMenuItem);
+ 			});
+-			ctx.slots.inject("sidebar.workspaces.session.row.action", function* () {
+-				yield ctx.slots.register({
+-					name: "sidebar.workspaces.session.row.action",
+-					id: "archive",
+-					order: 100,
+-					locale: NS,
+-					inject: archiveInjected
+-				}, ArchiveSessionRowButton);
+-				yield ctx.slots.register({
+-					name: "sidebar.workspaces.session.row.action",
+-					id: "pin",
+-					order: 200,
+-					locale: NS,
+-					inject: pinInjected
+-				}, PinSessionRowButton);
+-			});
+ 			ctx.slots.inject("shell.overlay", function* () {
+ 				yield ctx.slots.register({
+ 					name: "shell.overlay",
+@@ -5309,12 +4655,6 @@ window.__ModuleLoader__.load({
+ 					locale: NS,
+ 					inject: renameDialogInjected
+ 				}, SessionRenameDialog);
+-				yield ctx.slots.register({
+-					name: "shell.overlay",
+-					id: "workspace.session-archive",
+-					locale: NS,
+-					inject: archiveConfirmInjected
+-				}, SessionArchiveConfirmDialog);
+ 				yield ctx.slots.register({
+ 					name: "shell.overlay",
+ 					id: "workspace.row-toast",
+@@ -5335,21 +4675,10 @@ window.__ModuleLoader__.load({
+ 				locale: NS
+ 			}, WorkspacePicker));
+ 		}
+-		/**
+-		* The activity a Host `workspace/session-active` refusal reported, or nothing
+-		* for any other failure. The class identity check goes by name: client plugin
+-		* bundles do not share error-class identity.
+-		*/
+-		function activeSessionRefusal(reason) {
+-			if (!(reason instanceof Error) || reason.name !== "WorkspaceArchiveError") return void 0;
+-			const { rpcError } = reason;
+-			return rpcError.code === "workspace/session-active" ? rpcError.details.activity : void 0;
+-		}
+ 		//#endregion
+ 		exports.apply = apply;
+ 		exports.inject = inject;
+ 		return module.exports;
+ 	}
+ });
+-
+-//# sourceMappingURL=client.js.map
+\ No newline at end of file
++//# sourceMappingURL=client.js.map

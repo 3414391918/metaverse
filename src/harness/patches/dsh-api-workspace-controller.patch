@@ -1,0 +1,724 @@
+diff --git a/lib/client.js b/lib/client.js
+index 7d47cfb..53867b3 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -15,7 +15,6 @@ window.__ModuleLoader__.load({
+ 		var ClientWorkspaceModel = class {
+ 			remote;
+ 			items = [];
+-			archivedSessionIds = [];
+ 			pinnedSessionIds = [];
+ 			state = "loading";
+ 			phase = "pending";
+@@ -26,8 +25,6 @@ window.__ModuleLoader__.load({
+ 			orderFrameGeneration = 0;
+ 			/** Last complete order accepted from a baseline, increment, or current unary echo. */
+ 			committedOrder = [];
+-			/** Latest archive-set request; a later request or a pushed set supersedes it. */
+-			archiveRequestSeq = 0;
+ 			/** Latest pin-set request; a later request or a pushed set supersedes it. */
+ 			pinRequestSeq = 0;
+ 			/** Host Workspace ids are never reused, so delayed data cannot resurrect a removed row. */
+@@ -122,37 +119,6 @@ window.__ModuleLoader__.load({
+ 				return result;
+ 			}
+ 			/**
+-			* Archive one Session and install the returned complete archive set.
+-			* A reply superseded by a later archive request or a pushed set installs nothing.
+-			* @param sessionId - Session to archive.
+-			* @param options - Whether the Host stops the Session's running work instead of refusing.
+-			* @returns generated Remote result.
+-			*/
+-			async archiveSession(sessionId, options = {}) {
+-				const requestSeq = ++this.archiveRequestSeq;
+-				const result = await this.remote.archiveSession({
+-					sessionId,
+-					...options.stopActivity === true ? { stopActivity: true } : {}
+-				});
+-				if (result.ok && requestSeq === this.archiveRequestSeq) {
+-					this.installArchived(result.value.archivedSessionIds);
+-					this.installPinned(this.pinnedSessionIds.filter((id) => id !== sessionId));
+-				}
+-				return result;
+-			}
+-			/**
+-			* Unarchive one Session and install the returned complete archive set.
+-			* A reply superseded by a later archive request or a pushed set installs nothing.
+-			* @param sessionId - Session to unarchive.
+-			* @returns generated Remote result.
+-			*/
+-			async unarchiveSession(sessionId) {
+-				const requestSeq = ++this.archiveRequestSeq;
+-				const result = await this.remote.unarchiveSession({ sessionId });
+-				if (result.ok && requestSeq === this.archiveRequestSeq) this.installArchived(result.value.archivedSessionIds);
+-				return result;
+-			}
+-			/**
+ 			* Pin one Session and install the returned complete pin set.
+ 			* A reply superseded by a later pin request or a pushed set installs nothing.
+ 			* @param sessionId - Session to pin.
+@@ -182,10 +148,8 @@ window.__ModuleLoader__.load({
+ 			*/
+ 			replaceBaseline(baseline) {
+ 				this.orderFrameGeneration++;
+-				this.archiveRequestSeq++;
+ 				this.pinRequestSeq++;
+ 				this.installViews(baseline.items);
+-				this.installArchived(baseline.archivedSessionIds);
+ 				this.installPinned(baseline.pinnedSessionIds);
+ 				this.state = "idle";
+ 				this.phase = "ready";
+@@ -206,14 +170,6 @@ window.__ModuleLoader__.load({
+ 				this.installOrder(workspaceIds, true);
+ 			}
+ 			/**
+-			* Replace the archived Session set from the current follow generation.
+-			* @param archivedSessionIds - complete Host-confirmed archive set.
+-			*/
+-			replaceArchived(archivedSessionIds) {
+-				this.archiveRequestSeq++;
+-				this.installArchived(archivedSessionIds);
+-			}
+-			/**
+ 			* Replace the pinned Session set from the current follow generation.
+ 			* @param pinnedSessionIds - complete Host-confirmed pin set, most recently pinned first.
+ 			*/
+@@ -259,18 +215,13 @@ window.__ModuleLoader__.load({
+ 			buildSnapshot() {
+ 				return {
+ 					items: this.items,
+-					archivedSessionIds: this.archivedSessionIds,
++					archivedSessionIds: [],
+ 					pinnedSessionIds: this.pinnedSessionIds,
+ 					state: this.state,
+ 					phase: this.phase,
+ 					error: this.error
+ 				};
+ 			}
+-			installArchived(archivedSessionIds) {
+-				if (archivedSessionIds.length === this.archivedSessionIds.length && archivedSessionIds.every((id, index) => id === this.archivedSessionIds[index])) return;
+-				this.archivedSessionIds = [...archivedSessionIds];
+-				this.invalidate();
+-			}
+ 			installPinned(pinnedSessionIds) {
+ 				if (pinnedSessionIds.length === this.pinnedSessionIds.length && pinnedSessionIds.every((id, index) => id === this.pinnedSessionIds[index])) return;
+ 				this.pinnedSessionIds = [...pinnedSessionIds];
+@@ -363,20 +314,6 @@ window.__ModuleLoader__.load({
+ 				this.rpcError = rpcError;
+ 			}
+ 		};
+-		/**
+-		* Archive failed on the Host. `rpcError.code` distinguishes the active-session
+-		* refusal (`workspace/session-active`, whose details name what still runs)
+-		* from a missing session or a carrier fault.
+-		*/
+-		var WorkspaceArchiveError = class extends Error {
+-			rpcError;
+-			name = "WorkspaceArchiveError";
+-			/** @param rpcError - Host business or folded carrier failure. */
+-			constructor(rpcError) {
+-				super(`workspace session archive failed: ${rpcError.code}: ${rpcError.message}`);
+-				this.rpcError = rpcError;
+-			}
+-		};
+ 		/** Owns the bare Workspace snapshot and Workspace-only commands. */
+ 		var WorkspaceController = class extends _deepseek_ai_cordis.Service {
+ 			model;
+@@ -413,14 +350,6 @@ window.__ModuleLoader__.load({
+ 				const result = await this.model.insertBefore(workspaceId, beforeWorkspaceId);
+ 				if (!result.ok) throw commandError("reorder", result.error);
+ 			}
+-			async archiveSession(sessionId, options = {}) {
+-				const result = await this.model.archiveSession(sessionId, options);
+-				if (!result.ok) throw new WorkspaceArchiveError(result.error);
+-			}
+-			async unarchiveSession(sessionId) {
+-				const result = await this.model.unarchiveSession(sessionId);
+-				if (!result.ok) throw commandError("session unarchive", result.error);
+-			}
+ 			async pinSession(sessionId) {
+ 				const result = await this.model.pinSession(sessionId);
+ 				if (!result.ok) throw commandError("session pin", result.error);
+@@ -502,9 +431,6 @@ window.__ModuleLoader__.load({
+ 				case "order":
+ 					accept.replaceOrder(frame.workspaceIds);
+ 					return;
+-				case "archived":
+-					accept.replaceArchived(frame.archivedSessionIds);
+-					return;
+ 				case "pinned":
+ 					accept.replacePinned(frame.pinnedSessionIds);
+ 					return;
+@@ -518,7 +444,6 @@ window.__ModuleLoader__.load({
+ 		}
+ 		//#endregion
+ 		exports.ClientWorkspaceModel = ClientWorkspaceModel;
+-		exports.WorkspaceArchiveError = WorkspaceArchiveError;
+ 		exports.WorkspaceController = WorkspaceController;
+ 		exports.WorkspaceCreateError = WorkspaceCreateError;
+ 		exports.apply = apply;
+diff --git a/lib/index.js b/lib/index.js
+index 743644a..090ca4d 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,6 +1,6 @@
+ import z from "@deepseek-ai/schemastery";
+ import { Remote, RemoteError, TypertRemoteService, remoteErrorOf } from "@deepseek-ai/dsh-typert-protocol";
+-import { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, workspaceDomainState, workspaceRecord } from "@deepseek-ai/dsh-workspace";
++import { WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, workspaceDomainState, workspaceRecord } from "@deepseek-ai/dsh-workspace";
+ import { Deque } from "@deepseek-ai/dsh-deque";
+ import { z as z$1 } from "zod";
+ import { DirectoryPickerError } from "@deepseek-ai/dsh-host-directory-picker";
+@@ -41,7 +41,6 @@ var WorkspaceFeed = class {
+ 	followers = /* @__PURE__ */ new Set();
+ 	knownIds;
+ 	order;
+-	archived;
+ 	pinned;
+ 	/** @param ctx - Host context containing the authoritative Workspace registry. */
+ 	constructor(ctx) {
+@@ -49,7 +48,6 @@ var WorkspaceFeed = class {
+ 		const baseline = ctx.workspaceRegistry.list();
+ 		this.knownIds = new Set(baseline.map((workspace) => String(workspace.id)));
+ 		this.order = baseline.map((workspace) => String(workspace.id));
+-		this.archived = ctx.workspaceRegistry.archivedSessionIds.map(String);
+ 		this.pinned = ctx.workspaceRegistry.pinnedSessionIds.map(String);
+ 		ctx.on("domain/changed", (change) => {
+ 			this.changed(change);
+@@ -66,7 +64,7 @@ var WorkspaceFeed = class {
+ 	baseline() {
+ 		return {
+ 			items: this.ctx.workspaceRegistry.list().map(workspaceView),
+-			archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds],
++			archivedSessionIds: [],
+ 			pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds]
+ 		};
+ 	}
+@@ -112,14 +110,6 @@ var WorkspaceFeed = class {
+ 				type: "order",
+ 				workspaceIds: [...state.workspaceIds]
+ 			});
+-			const nextArchived = state.archivedSessionIds.map(String);
+-			if (!sameStrings(this.archived, nextArchived)) {
+-				this.archived = nextArchived;
+-				this.publish({
+-					type: "archived",
+-					archivedSessionIds: [...state.archivedSessionIds]
+-				});
+-			}
+ 			const nextPinned = state.pinnedSessionIds.map(String);
+ 			if (!sameStrings(this.pinned, nextPinned)) {
+ 				this.pinned = nextPinned;
+@@ -287,39 +277,7 @@ var WorkspaceCommands = class {
+ 		return { workspace: workspaceView(workspace) };
+ 	}
+ 	/**
+-	* Add one known Session to the registry-global archive set. Without
+-	* `stopActivity` a Session with running work is refused as
+-	* `workspace/session-active` with the activity the registry's providers
+-	* reported; with it, the providers stop that work first.
+-	* @param request - Session identity to archive and whether to stop its work.
+-	* @returns the complete resulting archive set.
+-	*/
+-	async archiveSession(request) {
+-		try {
+-			await this.ctx.workspaceRegistry.archiveSession(request.sessionId, request.stopActivity === true ? { stopActivity: true } : {});
+-		} catch (error) {
+-			if (error instanceof WorkspaceUnknownSessionError) throw new RemoteError("session/not-found", error.message, { sessionId: request.sessionId }, { cause: error });
+-			if (error instanceof WorkspaceActiveSessionError) throw new RemoteError("workspace/session-active", error.message, {
+-				sessionId: request.sessionId,
+-				activity: error.activity
+-			}, { cause: error });
+-			throw error;
+-		}
+-		return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] };
+-	}
+-	/**
+-	* Drop one Session from the registry-global archive set. An id that is not
+-	* archived is not an error: the call is idempotent, so a lost race with
+-	* another surface resolves as a no-op.
+-	* @param request - Session identity to unarchive.
+-	* @returns the complete resulting archive set.
+-	*/
+-	async unarchiveSession(request) {
+-		await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId);
+-		return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] };
+-	}
+-	/**
+-	* Add one known unarchived Session to the registry-global pin set.
++	* Add one known Session to the registry-global pin set.
+ 	* @param request - Session identity to pin.
+ 	* @returns the complete resulting pin set, most recently pinned first.
+ 	*/
+@@ -328,7 +286,6 @@ var WorkspaceCommands = class {
+ 			await this.ctx.workspaceRegistry.pinSession(request.sessionId);
+ 		} catch (error) {
+ 			if (error instanceof WorkspaceUnknownSessionError) throw new RemoteError("session/not-found", error.message, { sessionId: request.sessionId }, { cause: error });
+-			if (error instanceof WorkspaceArchivedSessionPinError) throw new RemoteError("gateway/bad-request", error.message, {}, { cause: error });
+ 			throw error;
+ 		}
+ 		return { pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds] };
+@@ -690,8 +647,6 @@ let WorkspaceController = (() => {
+ 	let _delete_decorators;
+ 	let _insertBefore_decorators;
+ 	let _insertSessionBefore_decorators;
+-	let _archiveSession_decorators;
+-	let _unarchiveSession_decorators;
+ 	let _pinSession_decorators;
+ 	let _unpinSession_decorators;
+ 	let _follow_decorators;
+@@ -704,8 +659,6 @@ let WorkspaceController = (() => {
+ 			_delete_decorators = [Remote("delete")];
+ 			_insertBefore_decorators = [Remote("insertBefore")];
+ 			_insertSessionBefore_decorators = [Remote("insertSessionBefore")];
+-			_archiveSession_decorators = [Remote("archiveSession")];
+-			_unarchiveSession_decorators = [Remote("unarchiveSession")];
+ 			_pinSession_decorators = [Remote("pinSession")];
+ 			_unpinSession_decorators = [Remote("unpinSession")];
+ 			_follow_decorators = [Remote({ mode: "stream" })];
+@@ -775,28 +728,6 @@ let WorkspaceController = (() => {
+ 				},
+ 				metadata: _metadata
+ 			}, null, _instanceExtraInitializers);
+-			__esDecorate(this, null, _archiveSession_decorators, {
+-				kind: "method",
+-				name: "archiveSession",
+-				static: false,
+-				private: false,
+-				access: {
+-					has: (obj) => "archiveSession" in obj,
+-					get: (obj) => obj.archiveSession
+-				},
+-				metadata: _metadata
+-			}, null, _instanceExtraInitializers);
+-			__esDecorate(this, null, _unarchiveSession_decorators, {
+-				kind: "method",
+-				name: "unarchiveSession",
+-				static: false,
+-				private: false,
+-				access: {
+-					has: (obj) => "unarchiveSession" in obj,
+-					get: (obj) => obj.unarchiveSession
+-				},
+-				metadata: _metadata
+-			}, null, _instanceExtraInitializers);
+ 			__esDecorate(this, null, _pinSession_decorators, {
+ 				kind: "method",
+ 				name: "pinSession",
+@@ -918,23 +849,7 @@ let WorkspaceController = (() => {
+ 			return this.commands.insertSessionBefore(request);
+ 		}
+ 		/**
+-		* Hide one known Session from Workspace grouping surfaces.
+-		* @param request - Session identity to archive.
+-		* @returns the complete resulting archive set.
+-		*/
+-		archiveSession(request) {
+-			return this.commands.archiveSession(request);
+-		}
+-		/**
+-		* Restore one archived Session to Workspace grouping surfaces.
+-		* @param request - Session identity to unarchive.
+-		* @returns the complete resulting archive set.
+-		*/
+-		unarchiveSession(request) {
+-			return this.commands.unarchiveSession(request);
+-		}
+-		/**
+-		* Surface one known unarchived Session ahead of unpinned Sessions.
++		* Surface one known Session ahead of unpinned Sessions.
+ 		* @param request - Session identity to pin.
+ 		* @returns the complete resulting pin set, most recently pinned first.
+ 		*/
+@@ -1023,12 +938,6 @@ let WorkspaceController = (() => {
+ 						workspaceIds: frame.workspaceIds.filter(visible)
+ 					};
+ 					break;
+-				case "archived":
+-					yield {
+-						type: "archived",
+-						archivedSessionIds: sessions(frame.archivedSessionIds)
+-					};
+-					break;
+ 				case "pinned":
+ 					yield {
+ 						type: "pinned",
+diff --git a/lib/typert.host.js b/lib/typert.host.js
+index ec33791..b363e12 100644
+--- a/lib/typert.host.js
++++ b/lib/typert.host.js
+@@ -29,15 +29,6 @@ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_result$sche
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema$value ??= z.union([z.literal(null), z.string()]))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema$value ??= z.object({
+-  'sessionId': z.string().readonly(),
+-  'stopActivity': z.boolean().readonly().optional().describe('Stop the Session\'s running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable.'),
+-}))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema$value ??= z.object({
+-  'archivedSessionIds': z.array(z.string()).readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema$value ??= z.object({
+   'path': z.string().readonly(),
+@@ -175,14 +166,6 @@ const _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema =
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+ }))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema$value ??= z.object({
+-  'sessionId': z.string().readonly(),
+-}))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema$value ??= z.object({
+-  'archivedSessionIds': z.array(z.string()).readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema$value ??= z.object({
+   'sessionId': z.string().readonly(),
+@@ -197,11 +180,6 @@ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_pa
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_1_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_1_strict$schema$value ??= z.string())
+ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema$value ??= z.union([z.undefined(), z.string()]))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema$value ??= z.strictObject({
+-  'sessionId': z.string().readonly(),
+-  'stopActivity': z.boolean().readonly().optional().describe('Stop the Session\'s running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable.'),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema$value ??= z.strictObject({
+   'path': z.string().readonly(),
+@@ -230,10 +208,6 @@ const _deepseek_ai_dsh_api_workspace_controller_workspace_rename_parameter_0_str
+   'workspaceId': z.string().readonly(),
+   'title': z.string().readonly(),
+ }))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema$value ??= z.strictObject({
+-  'sessionId': z.string().readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema$value ??= z.strictObject({
+   'sessionId': z.string().readonly(),
+@@ -341,38 +315,6 @@ const $remote = createTypertRemoteInfo({
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/directory-picker.ts","line":55,"column":9},
+     },
+-    'workspace/archiveSession': {
+-      service: 'workspaceController',
+-      description: 'Hide one known Session from Workspace grouping surfaces.',
+-      invocation: { kind: 'direct' },
+-      parameters: [
+-        {
+-          name: 'request',
+-          description: 'Session identity to archive.',
+-          source: 'json',
+-          codec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"stopActivity":{"type":"boolean","description":"Stop the Session's running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable."}},"required":["sessionId"],"additionalProperties":true},
+-          },
+-          strictCodec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"stopActivity":{"type":"boolean","description":"Stop the Session's running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable."}},"required":["sessionId"],"additionalProperties":false},
+-          },
+-        },
+-      ],
+-      result: {
+-        mode: 'strict',
+-        typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
+-        create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema,
+-        description: 'the complete resulting archive set.',
+-        jsonSchema: {"type":"object","properties":{"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["archivedSessionIds"],"additionalProperties":true},
+-      },
+-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":160,"column":3},
+-    },
+     'workspace/create': {
+       service: 'workspaceController',
+       description: 'Create or idempotently resolve one Workspace over an existing directory.',
+@@ -598,38 +540,6 @@ const $remote = createTypertRemoteInfo({
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":120,"column":3},
+     },
+-    'workspace/unarchiveSession': {
+-      service: 'workspaceController',
+-      description: 'Restore one archived Session to Workspace grouping surfaces.',
+-      invocation: { kind: 'direct' },
+-      parameters: [
+-        {
+-          name: 'request',
+-          description: 'Session identity to unarchive.',
+-          source: 'json',
+-          codec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceUnarchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"}},"required":["sessionId"],"additionalProperties":true},
+-          },
+-          strictCodec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceUnarchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"}},"required":["sessionId"],"additionalProperties":false},
+-          },
+-        },
+-      ],
+-      result: {
+-        mode: 'strict',
+-        typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
+-        create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema,
+-        description: 'the complete resulting archive set.',
+-        jsonSchema: {"type":"object","properties":{"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["archivedSessionIds"],"additionalProperties":true},
+-      },
+-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":170,"column":3},
+-    },
+     'workspace/unpinSession': {
+       service: 'workspaceController',
+       description: 'Remove one Session\'s pin without changing its saved Session order.',
+@@ -764,20 +674,6 @@ export const TYPERT = {
+             "summary": "Move one accounted Session within a Workspace.",
+             "jsDoc": "/**\n * Move one accounted Session within a Workspace.\n * @param request - Workspace, Session, and optional anchor identities.\n * @returns the updated Workspace projection.\n */"
+           },
+-          {
+-            "kind": "method",
+-            "name": "archiveSession",
+-            "signature": "@Remote('archiveSession') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>",
+-            "summary": "Hide one known Session from Workspace grouping surfaces.",
+-            "jsDoc": "/**\n * Hide one known Session from Workspace grouping surfaces.\n * @param request - Session identity to archive.\n * @returns the complete resulting archive set.\n */"
+-          },
+-          {
+-            "kind": "method",
+-            "name": "unarchiveSession",
+-            "signature": "@Remote('unarchiveSession') unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue>",
+-            "summary": "Restore one archived Session to Workspace grouping surfaces.",
+-            "jsDoc": "/**\n * Restore one archived Session to Workspace grouping surfaces.\n * @param request - Session identity to unarchive.\n * @returns the complete resulting archive set.\n */"
+-          },
+           {
+             "kind": "method",
+             "name": "pinSession",
+@@ -809,14 +705,6 @@ export const TYPERT = {
+             "name": "SessionId",
+             "declaration": "export type SessionId = Branded<'SessionId'>;"
+           },
+-          {
+-            "name": "WorkspaceArchiveSessionRequest",
+-            "declaration": "export interface WorkspaceArchiveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}"
+-          },
+-          {
+-            "name": "WorkspaceArchiveValue",
+-            "declaration": "export interface WorkspaceArchiveValue {\n    readonly archivedSessionIds: readonly SessionId[];\n}"
+-          },
+           {
+             "name": "WorkspaceBaseline",
+             "declaration": "export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}"
+@@ -873,10 +761,6 @@ export const TYPERT = {
+             "name": "WorkspaceRenameRequest",
+             "declaration": "export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}"
+           },
+-          {
+-            "name": "WorkspaceUnarchiveSessionRequest",
+-            "declaration": "export interface WorkspaceUnarchiveSessionRequest {\n    readonly sessionId: SessionId;\n}"
+-          },
+           {
+             "name": "WorkspaceUnpinSessionRequest",
+             "declaration": "export interface WorkspaceUnpinSessionRequest {\n    readonly sessionId: SessionId;\n}"
+diff --git a/lib/typert.remote-client.d.ts b/lib/typert.remote-client.d.ts
+index 8362201..cad1e72 100644
+--- a/lib/typert.remote-client.d.ts
++++ b/lib/typert.remote-client.d.ts
+@@ -5,7 +5,7 @@ import type {
+   TypertRemoteInfo,
+   TypertRemoteMethod,
+ } from '@deepseek-ai/dsh-typert-protocol'
+-import type { WorkspaceArchiveSessionRequest, WorkspaceArchiveValue, WorkspaceCreateRequest, WorkspaceCreateValue, WorkspaceDeleteRequest, WorkspaceDeleteValue, WorkspaceFollowFrame, WorkspaceInsertBeforeRequest, WorkspaceInsertSessionBeforeRequest, WorkspaceOrderValue, WorkspacePinSessionRequest, WorkspacePinValue, WorkspaceRenameRequest, WorkspaceUnarchiveSessionRequest, WorkspaceUnpinSessionRequest, WorkspaceValue } from '@deepseek-ai/dsh-api-workspace-controller/types'
++import type { WorkspaceCreateRequest, WorkspaceCreateValue, WorkspaceDeleteRequest, WorkspaceDeleteValue, WorkspaceFollowFrame, WorkspaceInsertBeforeRequest, WorkspaceInsertSessionBeforeRequest, WorkspaceOrderValue, WorkspacePinSessionRequest, WorkspacePinValue, WorkspaceRenameRequest, WorkspaceUnpinSessionRequest, WorkspaceValue } from '@deepseek-ai/dsh-api-workspace-controller/types'
+ import type { DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
+ 
+ declare module '@deepseek-ai/dsh-typert-protocol' {
+@@ -15,7 +15,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
+     pick: (signal?: AbortSignal) => Promise<RemoteResult<string | null>>
+   }
+   interface TypertRemoteNamespace$776f726b7370616365 {
+-    archiveSession: (request: WorkspaceArchiveSessionRequest) => Promise<RemoteResult<WorkspaceArchiveValue>>
+     create: (request: WorkspaceCreateRequest) => Promise<RemoteResult<WorkspaceCreateValue>>
+     delete: (request: WorkspaceDeleteRequest) => Promise<RemoteResult<WorkspaceDeleteValue>>
+     follow: (signal?: AbortSignal) => RemoteStreamHandle<WorkspaceFollowFrame, never>
+@@ -24,14 +23,12 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
+     insertSessionBefore: (request: WorkspaceInsertSessionBeforeRequest) => Promise<RemoteResult<WorkspaceValue>>
+     pinSession: (request: WorkspacePinSessionRequest) => Promise<RemoteResult<WorkspacePinValue>>
+     rename: (request: WorkspaceRenameRequest) => Promise<RemoteResult<WorkspaceValue>>
+-    unarchiveSession: (request: WorkspaceUnarchiveSessionRequest) => Promise<RemoteResult<WorkspaceArchiveValue>>
+     unpinSession: (request: WorkspaceUnpinSessionRequest) => Promise<RemoteResult<WorkspacePinValue>>
+   }
+   interface TypertRemoteMap {
+     'directoryPicker/createDirectory': (path: string, name: string) => Promise<RemoteResult<string>>
+     'directoryPicker/list': (path: string | undefined, signal?: AbortSignal) => Promise<RemoteResult<DirectoryListing>>
+     'directoryPicker/pick': (signal?: AbortSignal) => Promise<RemoteResult<string | null>>
+-    'workspace/archiveSession': (request: WorkspaceArchiveSessionRequest) => Promise<RemoteResult<WorkspaceArchiveValue>>
+     'workspace/create': (request: WorkspaceCreateRequest) => Promise<RemoteResult<WorkspaceCreateValue>>
+     'workspace/delete': (request: WorkspaceDeleteRequest) => Promise<RemoteResult<WorkspaceDeleteValue>>
+     'workspace/follow': (signal?: AbortSignal) => RemoteStreamHandle<WorkspaceFollowFrame, never>
+@@ -40,7 +37,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
+     'workspace/insertSessionBefore': (request: WorkspaceInsertSessionBeforeRequest) => Promise<RemoteResult<WorkspaceValue>>
+     'workspace/pinSession': (request: WorkspacePinSessionRequest) => Promise<RemoteResult<WorkspacePinValue>>
+     'workspace/rename': (request: WorkspaceRenameRequest) => Promise<RemoteResult<WorkspaceValue>>
+-    'workspace/unarchiveSession': (request: WorkspaceUnarchiveSessionRequest) => Promise<RemoteResult<WorkspaceArchiveValue>>
+     'workspace/unpinSession': (request: WorkspaceUnpinSessionRequest) => Promise<RemoteResult<WorkspacePinValue>>
+   }
+   interface TypertRemoteNamespaceMap {
+@@ -53,7 +49,6 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
+   readonly 'directoryPicker/createDirectory': TypertRemoteMethod<{ readonly 'path': string; readonly 'name': string }, string>
+   readonly 'directoryPicker/list': TypertRemoteMethod<{ readonly 'path'?: string | undefined }, DirectoryListing>
+   readonly 'directoryPicker/pick': TypertRemoteMethod<{  }, string | null>
+-  readonly 'workspace/archiveSession': TypertRemoteMethod<{ readonly 'request': WorkspaceArchiveSessionRequest }, WorkspaceArchiveValue>
+   readonly 'workspace/create': TypertRemoteMethod<{ readonly 'request': WorkspaceCreateRequest }, WorkspaceCreateValue>
+   readonly 'workspace/delete': TypertRemoteMethod<{ readonly 'request': WorkspaceDeleteRequest }, WorkspaceDeleteValue>
+   readonly 'workspace/follow': TypertRemoteMethod<{  }, WorkspaceFollowFrame, 'stream'>
+@@ -62,7 +57,6 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
+   readonly 'workspace/insertSessionBefore': TypertRemoteMethod<{ readonly 'request': WorkspaceInsertSessionBeforeRequest }, WorkspaceValue>
+   readonly 'workspace/pinSession': TypertRemoteMethod<{ readonly 'request': WorkspacePinSessionRequest }, WorkspacePinValue>
+   readonly 'workspace/rename': TypertRemoteMethod<{ readonly 'request': WorkspaceRenameRequest }, WorkspaceValue>
+-  readonly 'workspace/unarchiveSession': TypertRemoteMethod<{ readonly 'request': WorkspaceUnarchiveSessionRequest }, WorkspaceArchiveValue>
+   readonly 'workspace/unpinSession': TypertRemoteMethod<{ readonly 'request': WorkspaceUnpinSessionRequest }, WorkspacePinValue>
+ }>
+ export default TYPERT_REMOTE
+diff --git a/lib/typert.remote-client.js b/lib/typert.remote-client.js
+index 7b1d281..b532ac1 100644
+--- a/lib/typert.remote-client.js
++++ b/lib/typert.remote-client.js
+@@ -29,15 +29,6 @@ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_result$sche
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_pick_result$schema$value ??= z.union([z.literal(null), z.string()]))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema$value ??= z.object({
+-  'sessionId': z.string().readonly(),
+-  'stopActivity': z.boolean().readonly().optional().describe('Stop the Session\'s running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable.'),
+-}))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema$value ??= z.object({
+-  'archivedSessionIds': z.array(z.string()).readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0$schema$value ??= z.object({
+   'path': z.string().readonly(),
+@@ -175,14 +166,6 @@ const _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema =
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+ }))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema$value ??= z.object({
+-  'sessionId': z.string().readonly(),
+-}))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema$value ??= z.object({
+-  'archivedSessionIds': z.array(z.string()).readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0$schema$value ??= z.object({
+   'sessionId': z.string().readonly(),
+@@ -197,11 +180,6 @@ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_pa
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_1_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_createDirectory_parameter_1_strict$schema$value ??= z.string())
+ let _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_directoryPicker_list_parameter_0_strict$schema$value ??= z.union([z.undefined(), z.string()]))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema$value ??= z.strictObject({
+-  'sessionId': z.string().readonly(),
+-  'stopActivity': z.boolean().readonly().optional().describe('Stop the Session\'s running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable.'),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_create_parameter_0_strict$schema$value ??= z.strictObject({
+   'path': z.string().readonly(),
+@@ -230,10 +208,6 @@ const _deepseek_ai_dsh_api_workspace_controller_workspace_rename_parameter_0_str
+   'workspaceId': z.string().readonly(),
+   'title': z.string().readonly(),
+ }))
+-let _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema$value
+-const _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema$value ??= z.strictObject({
+-  'sessionId': z.string().readonly(),
+-}))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_unpinSession_parameter_0_strict$schema$value ??= z.strictObject({
+   'sessionId': z.string().readonly(),
+@@ -341,38 +315,6 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/directory-picker.ts","line":55,"column":9},
+     },
+-    'workspace/archiveSession': {
+-      service: 'workspaceController',
+-      description: 'Hide one known Session from Workspace grouping surfaces.',
+-      invocation: { kind: 'direct' },
+-      parameters: [
+-        {
+-          name: 'request',
+-          description: 'Session identity to archive.',
+-          source: 'json',
+-          codec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"stopActivity":{"type":"boolean","description":"Stop the Session's running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable."}},"required":["sessionId"],"additionalProperties":true},
+-          },
+-          strictCodec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"},"stopActivity":{"type":"boolean","description":"Stop the Session's running work — its turn, subagent descendants, owned background jobs, and active schedules — instead of refusing the archive as `workspace/session-active`. The stops are requested before the archive write and are not awaited; the response arrives once the archive set is durable."}},"required":["sessionId"],"additionalProperties":false},
+-          },
+-        },
+-      ],
+-      result: {
+-        mode: 'strict',
+-        typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
+-        create: _deepseek_ai_dsh_api_workspace_controller_workspace_archiveSession_result$schema,
+-        description: 'the complete resulting archive set.',
+-        jsonSchema: {"type":"object","properties":{"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["archivedSessionIds"],"additionalProperties":true},
+-      },
+-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":160,"column":3},
+-    },
+     'workspace/create': {
+       service: 'workspaceController',
+       description: 'Create or idempotently resolve one Workspace over an existing directory.',
+@@ -598,38 +540,6 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":120,"column":3},
+     },
+-    'workspace/unarchiveSession': {
+-      service: 'workspaceController',
+-      description: 'Restore one archived Session to Workspace grouping surfaces.',
+-      invocation: { kind: 'direct' },
+-      parameters: [
+-        {
+-          name: 'request',
+-          description: 'Session identity to unarchive.',
+-          source: 'json',
+-          codec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceUnarchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"}},"required":["sessionId"],"additionalProperties":true},
+-          },
+-          strictCodec: {
+-            mode: 'strict',
+-            typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceUnarchiveSessionRequest',
+-            create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"sessionId":{"type":"string"}},"required":["sessionId"],"additionalProperties":false},
+-          },
+-        },
+-      ],
+-      result: {
+-        mode: 'strict',
+-        typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceArchiveValue',
+-        create: _deepseek_ai_dsh_api_workspace_controller_workspace_unarchiveSession_result$schema,
+-        description: 'the complete resulting archive set.',
+-        jsonSchema: {"type":"object","properties":{"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["archivedSessionIds"],"additionalProperties":true},
+-      },
+-      sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":170,"column":3},
+-    },
+     'workspace/unpinSession': {
+       service: 'workspaceController',
+       description: 'Remove one Session\'s pin without changing its saved Session order.',

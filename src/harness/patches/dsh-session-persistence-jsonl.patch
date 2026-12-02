@@ -1,0 +1,82 @@
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,7 +1,7 @@
+ import z from "@deepseek-ai/schemastery";
+ import { SessionFormatUnsupportedMigrationError, createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from "@deepseek-ai/dsh-session-format-catalog";
+ import { readdirSync } from "node:fs";
+-import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, truncate } from "node:fs/promises";
++import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, truncate } from "node:fs/promises";
+ import { basename, dirname, isAbsolute, join, parse, resolve, toNamespacedPath } from "node:path";
+ import { performance } from "node:perf_hooks";
+ import { scheduler } from "node:timers/promises";
+@@ -2453,6 +2453,61 @@
+ 			path: logPath(this.root, meta.cwd, meta.id, this.compression)
+ 		};
+ 	}
++	/** Reject redirection of the configured Session root or either owned directory beneath it. */
++	async sessionDirectoryIdentity(dir) {
++		const parent = dirname(this.root);
++		const actual = await realpath(dir).catch(error => {
++			if (isENOENT(error)) return;
++			throw error;
++		});
++		if (actual === void 0) return;
++		if ((await lstat(parent)).isSymbolicLink() || actual !== join(await realpath(parent), basename(this.root), dir.slice(this.root.length + 1))) throw new Error("Refusing a redirected Session directory");
++		const info = await lstat(dir, { bigint: true });
++		if (!info.isDirectory()) throw new Error("Invalid Session directory");
++		return [info.dev, info.ino, info.birthtimeNs].join(":");
++	}
++	/** Capture only a materialized, identity-checked Session for the durable removal journal. */
++	async prepareSessionRemoval(id, cwd) {
++		const dir = sessionDir(this.root, cwd, id);
++		const selected = await this.findLog(id);
++		if (!selected || dirname(selected.sourcePath) !== dir) throw new Error("Session log disappeared before deletion");
++		const metadata = await this.readGenerationHeader(selected, id);
++		const identity = await this.sessionDirectoryIdentity(dir);
++		if (!identity || metadata?.header.cwd !== cwd) throw new Error("Session storage identity changed");
++		return { id, cwd, identity, createdAt: metadata.header.createdAt };
++	}
++	/** Remove only the directory captured in the journal; retries may see either side of the rename. */
++	async removeSession(entry) {
++		const { id, cwd, identity, createdAt } = entry;
++		const dir = sessionDir(this.root, cwd, id);
++		const pending = join(this.root, "~removing-" + encodeSegment(id));
++		this.tracker.claimWrite(id);
++		let lease;
++		try {
++			const source = await this.sessionDirectoryIdentity(dir);
++			const staged = await this.sessionDirectoryIdentity(pending);
++			if (!source && !staged) return;
++			if (source && staged || (source ?? staged) !== identity) throw new Error("Session removal journal no longer matches its directory");
++			const owned = source ? dir : pending;
++			lease = await this.acquireLease(id, cwd, owned);
++			if (await this.sessionDirectoryIdentity(owned) !== identity) throw new Error("Session directory changed while acquiring its lease");
++			if (source) {
++				const current = await this.prepareSessionRemoval(id, cwd);
++				if (current.identity !== identity || current.createdAt !== createdAt) throw new Error("Session was replaced before deletion");
++				await rename(dir, pending);
++			}
++			this.coldLogMemo.delete(id);
++			if (await this.sessionDirectoryIdentity(pending) !== identity) throw new Error("Staged Session directory changed before deletion");
++			await rm(pending, { recursive: true, force: true });
++		} finally {
++			try {
++				await lease?.release();
++			} finally {
++				this.tracker.releaseClaim(id);
++			}
++		}
++	}
++
+ 	/**
+ 	* Create a new stored session and take its write ownership. The session is
+ 	* visible to this process immediately; the physical artifact appears on the
+@@ -3508,7 +3563,7 @@
+ 			signal?.throwIfAborted();
+ 			const entries = await readdir(this.root, { withFileTypes: true });
+ 			signal?.throwIfAborted();
+-			return entries.filter((e) => e.isDirectory()).map((e) => join(this.root, e.name));
++			return entries.filter((e) => e.isDirectory() && !e.name.startsWith("~removing-")).map((e) => join(this.root, e.name));
+ 		} catch (error) {
+ 			if (isENOENT(error)) return [];
+ 			throw error;

@@ -3,6 +3,10 @@
 .git/
 resources/
 metadata/
+configs/
+outputs/
+.joydesk-worktrees/
+src/harness/profiles/web/.plugin-manager/
 **/node_modules/
 **/out/
 **/dist/

@@ -1,0 +1,14 @@
+{
+  "name": "@deepwrite/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./renderer": "./renderer.ts",
+    "./system": "./system.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  }
+}

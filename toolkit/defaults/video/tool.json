@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "id": "video",
-  "name": "影视设计",
-  "description": "按小说的卷与章节设计视频生成脚本；以正文纯场景图划分场景，逐段交付脚本形式、时长、参考图预览与完整提示词。",
-  "entryFile": "SKILL.md",
-  "relatedToolIds": ["creation", "illustration"]
-}

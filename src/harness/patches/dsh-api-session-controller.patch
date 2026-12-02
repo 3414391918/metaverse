@@ -1,0 +1,129 @@
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -748,7 +748,7 @@
+ 	}
+ 	/**
+ 	* Create one ordinary Session for a new conversation, reusing the named
+-	* blank Session while it is an unarchived member of the requested Workspace.
++	* blank Session while it is a member of the requested Workspace.
+ 	* @param request - optional blank Session to reuse, location, and Agent preset.
+ 	* @returns the created or reused Session identity and its preset when configured.
+ 	*/
+@@ -766,7 +766,7 @@
+ 				...request.sessionId === void 0 ? {} : { sessionId: request.sessionId },
+ 				cwd,
+ 				...request.agentPreset === void 0 ? {} : { agentPreset: request.agentPreset },
+-				reusable: (sessionId) => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId) && (workspace === void 0 || workspace.sessionIds.includes(sessionId))
++				reusable: (sessionId) => workspace === void 0 || workspace.sessionIds.includes(sessionId)
+ 			});
+ 		} catch (error) {
+ 			this.rejectCreation(error);
+@@ -1870,7 +1870,7 @@
+ * @returns the original or advanced metadata value.
+ */
+ function applySessionListMetadata(state, event) {
+-	const blank = state.blank && event.type !== "turn/start";
++	const blank = state.blank && event.type !== "turn/start" && !(event.type === "user/message" && event.data.source.kind === "user");
+ 	const lastPromptAt = event.type === "user/message" && event.data.source.kind === "user" ? event.time : state.lastPromptAt;
+ 	return blank === state.blank && lastPromptAt === state.lastPromptAt ? state : {
+ 		blank,
+@@ -1976,7 +1976,7 @@
+ 		}
+ 		for (const record of cold) {
+ 			signal?.throwIfAborted();
+-			items.push(this.summarizeCold(record));
++			items.push(await this.summarizeCold(record, signal));
+ 			if (performance.now() >= yieldDeadline) {
+ 				await scheduler.yield();
+ 				signal?.throwIfAborted();
+@@ -1987,8 +1987,21 @@
+ 		items.sort((left, right) => right.updatedAt - left.updatedAt);
+ 		return items;
+ 	}
+-	summarizeCold({ header, formatStatus }) {
+-		const projections = this.projectionsFor(header, void 0);
++	async summarizeCold({ header, formatStatus }, signal) {
++		let projections = this.projectionsFor(header, void 0);
++		if (!projections && formatStatus !== "migration-required") {
++			try {
++				const observed = await this.ctx.sessionQuery.observeSession(header.id, { signal });
++				try {
++					projections = hintsOf("sequenced", observed.projections);
++				} finally {
++					observed[Symbol.dispose]();
++				}
++			} catch (error) {
++				signal?.throwIfAborted();
++				this.ctx.logger.warn("Could not read stored session list metadata", error);
++			}
++		}
+ 		const metadata = projections?.values.sessionListMetadata;
+ 		return {
+ 			sessionId: header.id,
+@@ -2487,58 +2500,6 @@
+ 		}), "session-controller: /api/file");
+ 	}
+ };
+-//#endregion
+-//#region lib/types/archived-session-gate.js
+-/**
+-* The controller's admission gate for archived Sessions: an archived
+-* Session, or a subagent descendant of one, must not run a model step until
+-* it is restored. The work a Session still runs is reported and stopped by
+-* its owners — the Agent registry (`turn`), the job registry seam (`job`),
+-* the Subagent runtime (`subagent`), and the Schedule plugin (`schedule`) —
+-* through the Workspace registry's archive-admission events.
+-*/
+-/**
+-* The gate as a plugin for `ctx.plugin(...)`: it loads once the Agent
+-* registry, Session store, and Workspace registry are available and unwinds
+-* with the plugin's fiber. A late waking delivery to an archived Session — a
+-* subagent settlement, a queued follow-up — proposes a step the gate rejects,
+-* which the loop ends as `blocked` without a request; unarchiving lifts the
+-* gate for the whole lineage.
+-*/
+-const ArchivedSessionGate = {
+-	name: "archived-session-gate",
+-	inject: [
+-		"agents",
+-		"sessions",
+-		"workspaceRegistry"
+-	],
+-	apply(ctx) {
+-		ctx.on("agent/pre-step", (payload, next) => underArchivedSession(ctx, payload.agent) ? Promise.resolve({ kind: "reject" }) : next());
+-	}
+-};
+-/**
+-* Whether the Agent's Session, or a Session above it in its subagent lineage,
+-* is archived. Lineage follows the durable header fields through
+-* subagent-origin Sessions only: a fork of an archived Session is an
+-* independent conversation.
+-* @param ctx - Host context.
+-* @param agent - the Agent proposing a step.
+-* @returns whether an archived Session owns the step.
+-*/
+-function underArchivedSession(ctx, agent) {
+-	const archived = ctx.workspaceRegistry.archivedSessionIds;
+-	let header = agent.session.header;
+-	const visited = /* @__PURE__ */ new Set();
+-	while (!visited.has(header.id)) {
+-		if (archived.includes(header.id)) return true;
+-		visited.add(header.id);
+-		if (header.origin !== "subagent" || header.parentSession === void 0) return false;
+-		const parent = ctx.sessions.get(header.parentSession);
+-		if (parent === void 0) return archived.includes(header.parentSession);
+-		header = parent.header;
+-	}
+-	return false;
+-}
+ //#endregion
+ //#region lib/types/index.js
+ /** Session Remote owner: cold reads, explicit Agent commands, and live control state. */
+@@ -2976,7 +2937,6 @@
+ 			ctx.plugin(SessionFileReferences);
+ 			ctx.plugin(SessionMediaReferences);
+ 			ctx.plugin(SessionSkillCatalog);
+-			ctx.plugin(ArchivedSessionGate);
+ 			ctx.on("session/created", (session) => {
+ 				ctx.emit("api-session/added", this.listState.summaryFor(session));
+ 			});
